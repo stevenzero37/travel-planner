@@ -15,11 +15,16 @@ npm install
 npm run dev
 ```
 
-## 測試與建置
+## 測試與建置（TDD 開發規範）
+
+本專案採用 **TDD（Test-Driven Development）** 流程：任何新功能、Bug 修正或新增旅程地點，皆須先撰寫失敗測試（Red）➔ 實作或修正（Green）➔ 重構與確認全站測試通過（Refactor）。
 
 ```bash
-npm test
-npm run build
+npm test              # 執行所有單元測試與頁面互動測試
+npm run test:watch    # TDD 開發監看模式
+npm run test:coverage # 產出 V8 測試覆蓋率報告
+npm run check:maps    # 線上驗證所有直達 Google Maps 連結有效性
+npm run build         # TypeScript 檢查與正式版 PWA 建置
 ```
 
 ## 如何新增下一趟旅程（例如日本、泰國）
