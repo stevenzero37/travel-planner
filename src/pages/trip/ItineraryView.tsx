@@ -1,0 +1,389 @@
+import { useMemo, useState } from 'react';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
+import {
+  BedDouble,
+  Car,
+  Compass,
+  ExternalLink,
+  Lightbulb,
+  Lock,
+  MapPin,
+  Plane,
+  ShoppingBag,
+  Sparkles,
+  Ticket,
+  Utensils,
+  Waves,
+} from 'lucide-react';
+import type { ItineraryCategory, ItineraryItem, TripPublicData } from '../../types/trip';
+import { useTripSecurity } from '../../context/TripSecurityContext';
+import { buildGoogleMapsUrl } from '../../lib/utils';
+import { CopyButton } from '../../components/CopyButton';
+
+const CATEGORY_META: Record<
+  ItineraryCategory,
+  { label: string; color: string; bg: string; icon: typeof Compass }
+> = {
+  flight: { label: '航班', color: '#1D4ED8', bg: '#EFF6FF', icon: Plane },
+  transport: { label: '交通', color: '#0369A1', bg: '#F0F9FF', icon: Car },
+  stay: { label: '住宿', color: '#7C3AED', bg: '#F5F3FF', icon: BedDouble },
+  food: { label: '美食', color: '#C2410C', bg: '#FFF7ED', icon: Utensils },
+  activity: { label: '體驗', color: '#0F766E', bg: '#E6F4F1', icon: Waves },
+  sightseeing: { label: '景點', color: '#047857', bg: '#ECFDF5', icon: Compass },
+  relax: { label: '放鬆', color: '#BE185D', bg: '#FDF2F8', icon: Sparkles },
+  shopping: { label: '購物', color: '#B45309', bg: '#FEF3C7', icon: ShoppingBag },
+};
+
+const FILTER_GROUPS: { key: string; label: string; categories?: ItineraryCategory[] }[] = [
+  { key: 'all', label: '全部行程' },
+  { key: 'food', label: '美食餐廳', categories: ['food'] },
+  { key: 'play', label: '景點與體驗', categories: ['activity', 'sightseeing'] },
+  { key: 'relax', label: '放鬆與逛街', categories: ['relax', 'shopping'] },
+  { key: 'move', label: '航班與住宿', categories: ['flight', 'transport', 'stay'] },
+];
+
+export function ItineraryView() {
+  const { trip } = useOutletContext<{ trip: TripPublicData }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialDay = searchParams.get('day') ? Number(searchParams.get('day')) : 1;
+  const [selectedDay, setSelectedDay] = useState<number | 'all'>(
+    Number.isFinite(initialDay) && initialDay >= 1 && initialDay <= trip.days.length ? initialDay : 1,
+  );
+  const [filterKey, setFilterKey] = useState('all');
+  const { sensitiveData, isUnlocked, openUnlockModal } = useTripSecurity();
+
+  const activeFilter = FILTER_GROUPS.find((f) => f.key === filterKey);
+
+  const visibleDays = useMemo(() => {
+    const days = selectedDay === 'all' ? trip.days : trip.days.filter((d) => d.day === selectedDay);
+    if (!activeFilter?.categories) return days;
+    return days
+      .map((d) => ({
+        ...d,
+        items: d.items.filter((i) => activeFilter.categories!.includes(i.category)),
+      }))
+      .filter((d) => d.items.length > 0);
+  }, [trip.days, selectedDay, activeFilter]);
+
+  const selectDay = (val: number | 'all') => {
+    setSelectedDay(val);
+    if (val === 'all') {
+      searchParams.delete('day');
+    } else {
+      searchParams.set('day', String(val));
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
+
+  const renderItemCard = (item: ItineraryItem) => {
+    const meta = CATEGORY_META[item.category];
+    const Icon = meta.icon;
+    const activityVoucher = item.bookingRefKey ? sensitiveData?.activities?.[item.bookingRefKey] : undefined;
+
+    return (
+      <div key={item.id} className="relative pl-6 sm:pl-8">
+        {/* Timeline vertical dot */}
+        <span
+          className="absolute top-5 left-0 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-4 ring-[#FAF7F2]"
+          style={{ backgroundColor: meta.color }}
+        />
+
+        <div className="travel-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="font-display rounded-lg bg-[#F5EFE6] px-2.5 py-1 text-xs font-bold text-[#3F3A35]">
+                {item.time}
+                {item.endTime ? ` – ${item.endTime}` : ''}
+              </span>
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                style={{ backgroundColor: meta.bg, color: meta.color }}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {meta.label}
+              </span>
+              {item.region && (
+                <span className="text-xs font-medium text-[#8B8176]">{item.region}</span>
+              )}
+            </div>
+          </div>
+
+          <h3 className="mt-2.5 text-base font-bold text-[#2C2A29] sm:text-lg">{item.title}</h3>
+          {item.description && (
+            <p className="mt-1.5 text-sm leading-relaxed text-[#5F5850]">{item.description}</p>
+          )}
+
+          {/* Options (e.g., Day 3 Plan A / Plan B) */}
+          {item.options && item.options.length > 0 && (
+            <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+              {item.options.map((opt) => (
+                <div
+                  key={opt.label}
+                  className="rounded-2xl border border-[#ECE4D8] bg-[#FAF7F2] p-3.5"
+                >
+                  <div className="inline-block rounded-full bg-[var(--theme-accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--theme-accent)]">
+                    {opt.label}
+                  </div>
+                  <div className="mt-1.5 text-sm font-bold text-[#2C2A29]">{opt.title}</div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6B635B]">{opt.detail}</p>
+                  {opt.spots && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {opt.spots.map((s) => (
+                        <a
+                          key={s.name}
+                          href={buildGoogleMapsUrl(s.mapQuery ?? s.name, s.mapUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#E2D8C8] bg-white px-2.5 py-1 text-xs font-medium text-[var(--theme-primary)] hover:border-[var(--theme-primary)]"
+                        >
+                          <MapPin className="h-3 w-3" />
+                          {s.name}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Recommendations / Map Chips */}
+          {item.recommendations && item.recommendations.length > 0 && (
+            <div className="mt-3.5">
+              <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#8C8277]">
+                推薦地點 / 一鍵開啟 Google Maps
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {item.recommendations.map((rec) => (
+                  <div key={rec.name} className="inline-flex items-center gap-1">
+                    <a
+                      href={buildGoogleMapsUrl(rec.mapQuery ?? rec.name, rec.mapUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E4DACB] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#2C2A29] transition hover:border-[var(--theme-primary)] hover:bg-[var(--theme-primary-soft)] hover:text-[var(--theme-primary)]"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
+                      <span>{rec.name}</span>
+                      {rec.note && <span className="text-[11px] text-[#83796F]">· {rec.note}</span>}
+                    </a>
+                    {rec.url && (
+                      <a
+                        href={rec.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-full border border-[#E4DACB] bg-white p-1.5 text-[#6E675F] hover:text-[var(--theme-primary)]"
+                        title="查看攻略"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* External Links */}
+          {item.links && item.links.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {item.links.map((lk) => (
+                <a
+                  key={lk.url}
+                  href={lk.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--theme-primary-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-primary)] transition hover:opacity-85"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {lk.label}
+                </a>
+              ))}
+            </div>
+          )}
+
+          {/* Encrypted Activity Voucher Block */}
+          {item.bookingRefKey && (
+            <div className="mt-3.5 rounded-2xl border border-dashed border-[#D6CBB9] bg-[#FCF9F3] p-3">
+              {isUnlocked && activityVoucher ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--theme-primary)]">
+                      <Ticket className="h-4 w-4" /> 已預訂憑證資訊
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <CopyButton text={activityVoucher.bookingId} label={`訂單號 ${activityVoucher.bookingId}`} compact />
+                      <CopyButton text={activityVoucher.voucherNo} label={`憑證 ${activityVoucher.voucherNo}`} compact />
+                    </div>
+                  </div>
+                  {activityVoucher.freeCancelBefore && (
+                    <div className="text-xs font-medium text-amber-800">
+                      ⏰ 取消期限：{activityVoucher.freeCancelBefore}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#6E675F]">
+                    <Lock className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
+                    此行程已預訂完成，輸入夥伴通行碼可查看訂單號與憑證號
+                  </span>
+                  <button
+                    type="button"
+                    onClick={openUnlockModal}
+                    className="rounded-full bg-[var(--theme-primary)] px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    解鎖查看
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tips */}
+          {item.tips && (
+            <div className="mt-3.5 flex items-start gap-2 rounded-2xl bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
+              <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>{item.tips}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Horizontal Day Selector */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => selectDay('all')}
+          className={`shrink-0 rounded-2xl border px-4 py-2.5 text-left transition cursor-pointer ${
+            selectedDay === 'all'
+              ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)] text-white shadow-xs'
+              : 'border-[#ECE4D8] bg-white text-[#4A443E] hover:border-[var(--theme-primary)]/40'
+          }`}
+        >
+          <div className="text-xs font-bold">全部總覽</div>
+          <div className={`text-[11px] ${selectedDay === 'all' ? 'text-white/85' : 'text-[#8B8176]'}`}>
+            7 天完整清單
+          </div>
+        </button>
+
+        {trip.days.map((d) => {
+          const active = selectedDay === d.day;
+          return (
+            <button
+              key={d.day}
+              type="button"
+              onClick={() => selectDay(d.day)}
+              className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition cursor-pointer ${
+                active
+                  ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)] text-white shadow-xs'
+                  : 'border-[#ECE4D8] bg-white text-[#4A443E] hover:border-[var(--theme-primary)]/40'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="font-display text-xs font-extrabold">Day {d.day}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                    active ? 'bg-white/20 text-white' : 'bg-[#F5EFE6] text-[#6E675F]'
+                  }`}
+                >
+                  {d.region}
+                </span>
+              </div>
+              <div className={`font-display mt-0.5 text-xs ${active ? 'text-white/90' : 'text-[#7A7167]'}`}>
+                {d.date} ({d.weekday})
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Category Filter Pills */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+        {FILTER_GROUPS.map((fg) => {
+          const active = filterKey === fg.key;
+          return (
+            <button
+              key={fg.key}
+              type="button"
+              onClick={() => setFilterKey(fg.key)}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                active
+                  ? 'bg-[#2C2A29] text-white'
+                  : 'border border-[#E6DDD0] bg-white text-[#665F57] hover:bg-[#F5EFE6]'
+              }`}
+            >
+              {fg.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Day Sections */}
+      {visibleDays.length === 0 ? (
+        <div className="travel-card p-10 text-center text-sm text-[#7A7167]">
+          這一天沒有符合此分類的行程項目，切換「全部行程」看看吧！
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {visibleDays.map((day) => (
+            <section key={day.day}>
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-display rounded-full bg-[var(--theme-primary-soft)] px-3 py-0.5 text-xs font-bold text-[var(--theme-primary)]">
+                      Day {day.day} · {day.date} ({day.weekday})
+                    </span>
+                    <span className="rounded-full bg-[var(--theme-accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--theme-accent)]">
+                      {day.region}
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 text-xl font-bold text-[#2C2A29]">{day.title}</h2>
+                  {day.highlight && <p className="mt-0.5 text-xs text-[#7A7167]">{day.highlight}</p>}
+                </div>
+              </div>
+
+              <div className="relative space-y-4 before:absolute before:top-6 before:bottom-6 before:left-[6px] before:w-[2px] before:bg-[#E7DED0]">
+                {day.items.map(renderItemCard)}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* Wishlist / Activity Links */}
+      {trip.wishlist.length > 0 && (
+        <section className="travel-card p-5">
+          <h3 className="text-sm font-bold text-[#2C2A29]">✨ 想玩的清單 & 行程參考連結</h3>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+            {trip.wishlist.map((w) => (
+              <a
+                key={w.url}
+                href={w.url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#ECE4D8] bg-[#FAF7F2] px-4 py-3 transition hover:border-[var(--theme-primary)] hover:bg-white"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-semibold text-[#2C2A29]">{w.title}</span>
+                    {w.tag && (
+                      <span className="shrink-0 rounded-full bg-[var(--theme-primary-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--theme-primary)]">
+                        {w.tag}
+                      </span>
+                    )}
+                  </div>
+                  {w.note && <div className="mt-0.5 text-xs text-[#7A7167]">{w.note}</div>}
+                </div>
+                <ExternalLink className="h-4 w-4 shrink-0 text-[#8B8176]" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
