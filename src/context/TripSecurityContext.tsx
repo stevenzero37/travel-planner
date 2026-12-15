@@ -4,6 +4,7 @@ import { decryptJson } from '../lib/crypto';
 
 interface TripSecurityContextValue {
   sensitiveData: TripSensitiveData | null;
+  passcode: string | null;
   isUnlocked: boolean;
   hasEncryptedData: boolean;
   isModalOpen: boolean;
@@ -23,18 +24,23 @@ interface ProviderProps {
 
 export function TripSecurityProvider({ tripId, encrypted, children }: ProviderProps) {
   const [sensitiveData, setSensitiveData] = useState<TripSensitiveData | null>(null);
+  const [activePasscode, setActivePasscode] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const storageKey = `wandernote:pass:${tripId}`;
 
   useEffect(() => {
     setSensitiveData(null);
+    setActivePasscode(null);
     if (!encrypted) return;
 
     const saved = sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey);
     if (saved) {
       decryptJson<TripSensitiveData>(encrypted, saved)
-        .then((data) => setSensitiveData(data))
+        .then((data) => {
+          setSensitiveData(data);
+          setActivePasscode(saved);
+        })
         .catch(() => {
           sessionStorage.removeItem(storageKey);
           localStorage.removeItem(storageKey);
@@ -49,6 +55,7 @@ export function TripSecurityProvider({ tripId, encrypted, children }: ProviderPr
         const trimmed = passcode.trim();
         const data = await decryptJson<TripSensitiveData>(encrypted, trimmed);
         setSensitiveData(data);
+        setActivePasscode(trimmed);
         if (remember) {
           localStorage.setItem(storageKey, trimmed);
         } else {
@@ -65,6 +72,7 @@ export function TripSecurityProvider({ tripId, encrypted, children }: ProviderPr
 
   const lock = useCallback(() => {
     setSensitiveData(null);
+    setActivePasscode(null);
     sessionStorage.removeItem(storageKey);
     localStorage.removeItem(storageKey);
   }, [storageKey]);
@@ -73,6 +81,7 @@ export function TripSecurityProvider({ tripId, encrypted, children }: ProviderPr
     <TripSecurityContext.Provider
       value={{
         sensitiveData,
+        passcode: activePasscode,
         isUnlocked: sensitiveData !== null,
         hasEncryptedData: Boolean(encrypted),
         isModalOpen,

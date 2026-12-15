@@ -1,17 +1,27 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import {
+  AlertTriangle,
+  BookOpenCheck,
   CheckCircle2,
   Circle,
   ExternalLink,
   FileCheck2,
+  Languages,
   MessageSquareHeart,
   ShieldAlert,
   Sparkles,
+  Square,
   Volume2,
 } from 'lucide-react';
-import type { TripPublicData } from '../../types/trip';
+import type { LocalPhrase, TripPublicData } from '../../types/trip';
 import { useLocalStorageState } from '../../lib/storage';
+import {
+  buildGoogleTranslateUrl,
+  isSpeechSynthesisSupported,
+  speakPhrase,
+  stopSpeaking,
+} from '../../lib/speech';
 
 export function PrepGuideView() {
   const { trip } = useOutletContext<{ trip: TripPublicData }>();
@@ -25,6 +35,12 @@ export function PrepGuideView() {
   );
   const [selectedCategory, setSelectedCategory] = useState<string>('全部');
   const [onlyImportant, setOnlyImportant] = useState(false);
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [speechHint, setSpeechHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
 
   const categories = useMemo(
     () => ['全部', ...Array.from(new Set(trip.notices.map((n) => n.category)))],
@@ -47,6 +63,30 @@ export function PrepGuideView() {
 
   const toggleDoc = (doc: string) => {
     setCheckedDocs((prev) => ({ ...prev, [doc]: !prev[doc] }));
+  };
+
+  const handlePlayPhrase = (phrase: LocalPhrase, slow = false) => {
+    const key = `${phrase.phrase}:${slow ? 'slow' : 'normal'}`;
+    if (speakingKey === key) {
+      stopSpeaking();
+      setSpeakingKey(null);
+      return;
+    }
+
+    setSpeechHint(null);
+    const ok = speakPhrase(phrase.phrase, phrase.lang ?? 'id-ID', {
+      rate: slow ? 0.68 : 0.92,
+      onStart: () => setSpeakingKey(key),
+      onEnd: () => setSpeakingKey((curr) => (curr === key ? null : curr)),
+      onError: () => {
+        setSpeakingKey(null);
+        setSpeechHint('你的裝置目前無法使用內建語音，建議直接點擊右側「Google 翻譯」收聽發音。');
+      },
+    });
+
+    if (!ok) {
+      setSpeechHint('此瀏覽器不支援內建語音合成，可直接點擊「Google 翻譯」聽標準發音。');
+    }
   };
 
   return (
@@ -87,29 +127,44 @@ export function PrepGuideView() {
                     </li>
                   ))}
                 </ul>
+
+                {s.warning && (
+                  <div className="mt-3 flex items-start gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-relaxed font-medium text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <span>{s.warning}</span>
+                  </div>
+                )}
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-[#F0E9DE] pt-3.5">
-                {s.officialUrl && (
-                  <a
-                    href={s.officialUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full bg-[var(--theme-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
-                  >
-                    {s.officialLabel ?? '前往官網'} <ExternalLink className="h-3 w-3" />
-                  </a>
+              <div className="mt-4 space-y-2.5 border-t border-[#F0E9DE] pt-3.5">
+                {s.source && (
+                  <div className="flex items-center gap-1 text-[11px] text-[#8B8176]">
+                    <BookOpenCheck className="h-3 w-3 shrink-0" />
+                    <span>出處：{s.source}</span>
+                  </div>
                 )}
-                {s.guideUrl && (
-                  <a
-                    href={s.guideUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#575049] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)]"
-                  >
-                    {s.guideLabel ?? '教學攻略'} <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {s.officialUrl && (
+                    <a
+                      href={s.officialUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--theme-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      {s.officialLabel ?? '前往官網'} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {s.guideUrl && (
+                    <a
+                      href={s.guideUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#575049] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)]"
+                    >
+                      {s.guideLabel ?? '教學攻略'} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -148,7 +203,7 @@ export function PrepGuideView() {
         </div>
       </section>
 
-      {/* Interactive Notices */}
+      {/* Interactive Notices with Sources */}
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-bold text-[#2C2A29]">
@@ -193,68 +248,163 @@ export function PrepGuideView() {
           {filteredNotices.map((n) => {
             const done = Boolean(checkedNotices[n.id]);
             return (
-              <button
+              <div
                 key={n.id}
-                type="button"
-                onClick={() => toggleNotice(n.id)}
-                className={`travel-card flex items-start gap-3 p-4 text-left transition cursor-pointer ${
-                  done ? 'opacity-65 bg-[#F7F4EE]' : 'hover:border-[var(--theme-primary)]/40'
+                className={`travel-card flex flex-col justify-between p-4 transition ${
+                  done ? 'opacity-70 bg-[#F7F4EE]' : 'hover:border-[var(--theme-primary)]/40'
                 }`}
               >
-                {done ? (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                ) : (
-                  <Circle className="mt-0.5 h-5 w-5 shrink-0 text-[#C4BAB0]" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-[#F5EFE6] px-2 py-0.5 text-[10px] font-semibold text-[#6E675F]">
-                      {n.category}
-                    </span>
-                    {n.important && (
-                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">
-                        重點
+                <button
+                  type="button"
+                  onClick={() => toggleNotice(n.id)}
+                  className="flex items-start gap-3 text-left cursor-pointer"
+                >
+                  {done ? (
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                  ) : (
+                    <Circle className="mt-0.5 h-5 w-5 shrink-0 text-[#C4BAB0]" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-[#F5EFE6] px-2 py-0.5 text-[10px] font-semibold text-[#6E675F]">
+                        {n.category}
+                      </span>
+                      {n.important && (
+                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">
+                          重點
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className={`mt-1.5 text-sm font-bold text-[#2C2A29] ${
+                        done ? 'line-through' : ''
+                      }`}
+                    >
+                      {n.title}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#5F5850]">{n.detail}</p>
+                  </div>
+                </button>
+
+                {n.source && (
+                  <div className="mt-3 flex items-center justify-end border-t border-[#F2ECE2] pt-2 text-[11px] text-[#8B8176]">
+                    {n.sourceUrl ? (
+                      <a
+                        href={n.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-[var(--theme-primary)] hover:underline"
+                      >
+                        <BookOpenCheck className="h-3 w-3" />
+                        <span>出處：{n.source}</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <BookOpenCheck className="h-3 w-3" />
+                        出處：{n.source}
                       </span>
                     )}
                   </div>
-                  <div
-                    className={`mt-1.5 text-sm font-bold text-[#2C2A29] ${
-                      done ? 'line-through' : ''
-                    }`}
-                  >
-                    {n.title}
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#5F5850]">{n.detail}</p>
-                </div>
-              </button>
+                )}
+              </div>
             );
           })}
         </div>
       </section>
 
-      {/* Local Phrases & Useful Links */}
+      {/* Local Phrases with Live Speech + Google Translate & Useful Links */}
       <div className="grid gap-5 md:grid-cols-2">
         {trip.localPhrases.length > 0 && (
           <section className="travel-card p-5">
-            <h3 className="flex items-center gap-2 text-base font-bold text-[#2C2A29]">
-              <MessageSquareHeart className="h-5 w-5 text-[var(--theme-primary)]" />
-              實用當地語小抄
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-bold text-[#2C2A29]">
+                <MessageSquareHeart className="h-5 w-5 text-[var(--theme-primary)]" />
+                常用印尼語（Live 語音發音）
+              </h3>
+              <span className="text-[11px] text-[#7A7167]">
+                {isSpeechSynthesisSupported() ? '點擊直接朗讀或開 Google 翻譯' : '點擊開啟 Google 翻譯收聽'}
+              </span>
+            </div>
+
+            {speechHint && (
+              <div className="mt-2.5 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {speechHint}
+              </div>
+            )}
+
             <div className="mt-3 space-y-2.5">
-              {trip.localPhrases.map((p) => (
-                <div
-                  key={p.phrase}
-                  className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF7F2] px-4 py-3"
-                >
-                  <div>
-                    <div className="text-xs font-medium text-[#7A7167]">{p.meaning}</div>
-                    <div className="font-display text-sm font-bold text-[#2C2A29]">{p.phrase}</div>
+              {trip.localPhrases.map((p) => {
+                const normalKey = `${p.phrase}:normal`;
+                const slowKey = `${p.phrase}:slow`;
+                const isPlayingNormal = speakingKey === normalKey;
+                const isPlayingSlow = speakingKey === slowKey;
+                const translateUrl = buildGoogleTranslateUrl(p.phrase, p.lang ?? 'id-ID');
+
+                return (
+                  <div
+                    key={p.phrase}
+                    className="rounded-2xl border border-[#EFE8DD] bg-[#FAF7F2] px-4 py-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-medium text-[#7A7167]">{p.meaning}</div>
+                        <div className="font-display text-base font-bold text-[#2C2A29]">{p.phrase}</div>
+                        <div className="mt-0.5 text-[11px] text-[#8A8075]">諧音：{p.pronunciation}</div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handlePlayPhrase(p, false)}
+                          aria-label={`播放 ${p.phrase} 發音`}
+                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                            isPlayingNormal
+                              ? 'bg-[var(--theme-accent)] text-white'
+                              : 'bg-[var(--theme-primary)] text-white hover:opacity-90'
+                          }`}
+                        >
+                          {isPlayingNormal ? (
+                            <>
+                              <Square className="h-3 w-3 fill-current" /> 停止
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="h-3.5 w-3.5" /> 播放
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handlePlayPhrase(p, true)}
+                          aria-label={`慢速播放 ${p.phrase}`}
+                          className={`rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                            isPlayingSlow
+                              ? 'border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent)]'
+                              : 'border-[#E2D8C8] bg-white text-[#5F5850] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)]'
+                          }`}
+                          title="慢速朗讀（0.68x）"
+                        >
+                          0.7x
+                        </button>
+
+                        <a
+                          href={translateUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Google 翻譯 ${p.phrase}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#E2D8C8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5F5850] transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)]"
+                          title="在 Google 翻譯開啟並聆聽發音"
+                        >
+                          <Languages className="h-3.5 w-3.5" />
+                          <span>Google 翻譯</span>
+                        </a>
+                      </div>
+                    </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[var(--theme-primary)] shadow-2xs">
-                    <Volume2 className="h-3.5 w-3.5" /> {p.pronunciation}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}

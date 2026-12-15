@@ -1,22 +1,27 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import {
   BedDouble,
   Car,
+  Cloud,
   Compass,
   ExternalLink,
   Lightbulb,
   Lock,
   MapPin,
   Plane,
+  Plus,
   ShoppingBag,
   Sparkles,
   Ticket,
+  Trash2,
   Utensils,
   Waves,
+  X,
 } from 'lucide-react';
-import type { ItineraryCategory, ItineraryItem, TripPublicData } from '../../types/trip';
+import type { ItineraryCategory, ItineraryItem, SpotLink, TripPublicData } from '../../types/trip';
 import { useTripSecurity } from '../../context/TripSecurityContext';
+import { useTripEdits } from '../../context/TripEditsContext';
 import { buildGoogleMapsUrl } from '../../lib/utils';
 import { CopyButton } from '../../components/CopyButton';
 
@@ -33,6 +38,16 @@ const CATEGORY_META: Record<
   relax: { label: '放鬆', color: '#BE185D', bg: '#FDF2F8', icon: Sparkles },
   shopping: { label: '購物', color: '#B45309', bg: '#FEF3C7', icon: ShoppingBag },
 };
+
+const QUICK_CATEGORIES: ItineraryCategory[] = [
+  'food',
+  'sightseeing',
+  'activity',
+  'relax',
+  'shopping',
+  'transport',
+  'stay',
+];
 
 const FILTER_GROUPS: { key: string; label: string; categories?: ItineraryCategory[] }[] = [
   { key: 'all', label: '全部行程' },
@@ -51,6 +66,32 @@ export function ItineraryView() {
   );
   const [filterKey, setFilterKey] = useState('all');
   const { sensitiveData, isUnlocked, openUnlockModal } = useTripSecurity();
+  const {
+    syncMode,
+    isSyncing,
+    syncError,
+    clearSyncError,
+    addItineraryItem,
+    deleteItineraryItem,
+    addSpotToItem,
+    deleteSpotFromItem,
+  } = useTripEdits();
+
+  // Simple Add Itinerary Form state
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [formDay, setFormDay] = useState<number>(typeof selectedDay === 'number' ? selectedDay : 1);
+  const [formTime, setFormTime] = useState('15:00');
+  const [formTitle, setFormTitle] = useState('');
+  const [formCategory, setFormCategory] = useState<ItineraryCategory>('food');
+  const [formSpotName, setFormSpotName] = useState('');
+  const [formSpotMap, setFormSpotMap] = useState('');
+  const [formDesc, setFormDesc] = useState('');
+
+  // Inline Add Spot state per itinerary item
+  const [spotFormItemId, setSpotFormItemId] = useState<string | null>(null);
+  const [inlineSpotName, setInlineSpotName] = useState('');
+  const [inlineSpotNote, setInlineSpotNote] = useState('');
+  const [inlineSpotMap, setInlineSpotMap] = useState('');
 
   const activeFilter = FILTER_GROUPS.find((f) => f.key === filterKey);
 
@@ -67,18 +108,80 @@ export function ItineraryView() {
 
   const selectDay = (val: number | 'all') => {
     setSelectedDay(val);
-    if (val === 'all') {
-      searchParams.delete('day');
-    } else {
+    if (typeof val === 'number') {
+      setFormDay(val);
       searchParams.set('day', String(val));
+    } else {
+      searchParams.delete('day');
     }
     setSearchParams(searchParams, { replace: true });
+  };
+
+  const handleAddItinerary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formTitle.trim() || !formTime.trim()) return;
+    try {
+      await addItineraryItem({
+        day: typeof selectedDay === 'number' ? selectedDay : formDay,
+        time: formTime,
+        title: formTitle,
+        category: formCategory,
+        description: formDesc,
+        spotName: formSpotName,
+        spotMapInput: formSpotMap,
+      });
+      setFormTitle('');
+      setFormSpotName('');
+      setFormSpotMap('');
+      setFormDesc('');
+      setShowAddForm(false);
+    } catch {
+      // Error surfaced via syncError banner
+    }
+  };
+
+  const handleDeleteItinerary = async (item: ItineraryItem) => {
+    if (!window.confirm(`確定要刪除「${item.title}」這筆行程嗎？`)) return;
+    try {
+      await deleteItineraryItem(item);
+    } catch {
+      // handled in context
+    }
+  };
+
+  const handleAddInlineSpot = async (e: React.FormEvent, itemId: string) => {
+    e.preventDefault();
+    if (!inlineSpotName.trim()) return;
+    try {
+      await addSpotToItem({
+        itemId,
+        name: inlineSpotName,
+        note: inlineSpotNote,
+        mapInput: inlineSpotMap,
+      });
+      setInlineSpotName('');
+      setInlineSpotNote('');
+      setInlineSpotMap('');
+      setSpotFormItemId(null);
+    } catch {
+      // handled in context
+    }
+  };
+
+  const handleDeleteSpot = async (itemId: string, spot: SpotLink) => {
+    if (!window.confirm(`確定要移除地點「${spot.name}」嗎？`)) return;
+    try {
+      await deleteSpotFromItem(itemId, spot);
+    } catch {
+      // handled in context
+    }
   };
 
   const renderItemCard = (item: ItineraryItem) => {
     const meta = CATEGORY_META[item.category];
     const Icon = meta.icon;
     const activityVoucher = item.bookingRefKey ? sensitiveData?.activities?.[item.bookingRefKey] : undefined;
+    const isAddingSpotHere = spotFormItemId === item.id;
 
     return (
       <div key={item.id} className="relative pl-6 sm:pl-8">
@@ -90,7 +193,7 @@ export function ItineraryView() {
 
         <div className="travel-card p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-display rounded-lg bg-[#F5EFE6] px-2.5 py-1 text-xs font-bold text-[#3F3A35]">
                 {item.time}
                 {item.endTime ? ` – ${item.endTime}` : ''}
@@ -105,7 +208,25 @@ export function ItineraryView() {
               {item.region && (
                 <span className="text-xs font-medium text-[#8B8176]">{item.region}</span>
               )}
+              {item.customChangeId && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  旅伴新增
+                </span>
+              )}
             </div>
+
+            {isUnlocked && (
+              <button
+                type="button"
+                onClick={() => handleDeleteItinerary(item)}
+                disabled={isSyncing}
+                aria-label={`刪除行程 ${item.title}`}
+                className="rounded-full p-1.5 text-[#9B9186] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                title="刪除此行程"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           <h3 className="mt-2.5 text-base font-bold text-[#2C2A29] sm:text-lg">{item.title}</h3>
@@ -147,15 +268,15 @@ export function ItineraryView() {
             </div>
           )}
 
-          {/* Recommendations / Map Chips */}
-          {item.recommendations && item.recommendations.length > 0 && (
+          {/* Recommendations / Map Chips (+ Inline Add/Delete when unlocked) */}
+          {((item.recommendations && item.recommendations.length > 0) || isUnlocked) && (
             <div className="mt-3.5">
               <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#8C8277]">
                 推薦地點 / 一鍵開啟 Google Maps
               </div>
-              <div className="flex flex-wrap gap-2">
-                {item.recommendations.map((rec) => (
-                  <div key={rec.name} className="inline-flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {(item.recommendations ?? []).map((rec) => (
+                  <div key={`${rec.name}-${rec.customChangeId ?? 'base'}`} className="inline-flex items-center gap-1">
                     <a
                       href={buildGoogleMapsUrl(rec.mapQuery ?? rec.name, rec.mapUrl)}
                       target="_blank"
@@ -177,9 +298,80 @@ export function ItineraryView() {
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
+                    {isUnlocked && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSpot(item.id, rec)}
+                        disabled={isSyncing}
+                        aria-label={`刪除地點 ${rec.name}`}
+                        className="rounded-full p-1 text-[#A49A8E] hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        title={`移除 ${rec.name}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
+
+                {isUnlocked && (
+                  <button
+                    type="button"
+                    onClick={() => setSpotFormItemId(isAddingSpotHere ? null : item.id)}
+                    aria-label={`新增地點到 ${item.title}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--theme-primary)]/60 bg-white px-3 py-1.5 text-xs font-semibold text-[var(--theme-primary)] transition hover:bg-[var(--theme-primary-soft)] cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> 地點
+                  </button>
+                )}
               </div>
+
+              {/* Minimal inline add-spot form */}
+              {isUnlocked && isAddingSpotHere && (
+                <form
+                  onSubmit={(e) => handleAddInlineSpot(e, item.id)}
+                  className="mt-2.5 flex flex-col gap-2 rounded-2xl border border-[#E4DACB] bg-[#FAF7F2] p-3 sm:flex-row sm:items-center"
+                >
+                  <input
+                    type="text"
+                    value={inlineSpotName}
+                    onChange={(e) => setInlineSpotName(e.target.value)}
+                    placeholder="地點名稱（如 Luma Bali）"
+                    required
+                    className="flex-1 rounded-xl border border-[#E2D8C8] bg-white px-3 py-1.5 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)]"
+                  />
+                  <input
+                    type="text"
+                    value={inlineSpotNote}
+                    onChange={(e) => setInlineSpotNote(e.target.value)}
+                    placeholder="短註解（選填）"
+                    className="sm:w-32 rounded-xl border border-[#E2D8C8] bg-white px-3 py-1.5 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)]"
+                  />
+                  <input
+                    type="text"
+                    value={inlineSpotMap}
+                    onChange={(e) => setInlineSpotMap(e.target.value)}
+                    placeholder="Google Maps 網址或地址（選填）"
+                    className="flex-1 rounded-xl border border-[#E2D8C8] bg-white px-3 py-1.5 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)]"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="submit"
+                      disabled={isSyncing}
+                      aria-label="確定新增地點"
+                      className="rounded-xl bg-[var(--theme-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+                    >
+                      新增
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSpotFormItemId(null)}
+                      className="rounded-xl border border-[#E2D8C8] bg-white px-2.5 py-1.5 text-xs text-[#6E675F] cursor-pointer"
+                    >
+                      取消
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           )}
 
@@ -253,6 +445,16 @@ export function ItineraryView() {
 
   return (
     <div className="space-y-5">
+      {/* Sync error banner if any */}
+      {syncError && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          <span>⚠️ 同步提醒：{syncError}</span>
+          <button type="button" onClick={clearSyncError} className="font-semibold underline cursor-pointer">
+            關閉
+          </button>
+        </div>
+      )}
+
       {/* Horizontal Day Selector */}
       <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
         <button
@@ -301,26 +503,179 @@ export function ItineraryView() {
         })}
       </div>
 
-      {/* Category Filter Pills */}
-      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
-        {FILTER_GROUPS.map((fg) => {
-          const active = filterKey === fg.key;
-          return (
+      {/* Category Filter + Passcode-Gated Add Itinerary Action */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+          {FILTER_GROUPS.map((fg) => {
+            const active = filterKey === fg.key;
+            return (
+              <button
+                key={fg.key}
+                type="button"
+                onClick={() => setFilterKey(fg.key)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#2C2A29] text-white'
+                    : 'border border-[#E6DDD0] bg-white text-[#665F57] hover:bg-[#F5EFE6]'
+                }`}
+              >
+                {fg.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isUnlocked ? (
             <button
-              key={fg.key}
               type="button"
-              onClick={() => setFilterKey(fg.key)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                active
-                  ? 'bg-[#2C2A29] text-white'
-                  : 'border border-[#E6DDD0] bg-white text-[#665F57] hover:bg-[#F5EFE6]'
-              }`}
+              onClick={() => setShowAddForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--theme-primary)] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-90 cursor-pointer"
             >
-              {fg.label}
+              <Plus className="h-3.5 w-3.5" />
+              {showAddForm ? '收合表單' : '新增行程'}
             </button>
-          );
-        })}
+          ) : (
+            <button
+              type="button"
+              onClick={openUnlockModal}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DDD0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#665F57] transition hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)] cursor-pointer"
+            >
+              <Lock className="h-3.5 w-3.5" /> 解鎖編輯行程
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Simple Collapsible Add Itinerary Form (Only when unlocked) */}
+      {isUnlocked && showAddForm && (
+        <form onSubmit={handleAddItinerary} className="travel-card space-y-3.5 p-4 sm:p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-[#2C2A29]">
+              ✨ 新增行程（{typeof selectedDay === 'number' ? `Day ${selectedDay}` : `Day ${formDay}`}）
+            </h3>
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#7A7167]">
+              <Cloud className="h-3.5 w-3.5 text-[var(--theme-primary)]" />
+              {syncMode === 'supabase' ? '即時雲端同步給旅伴' : '本機模式'}
+            </span>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-12">
+            {selectedDay === 'all' && (
+              <div className="sm:col-span-3">
+                <label className="mb-1 block text-[11px] font-semibold text-[#6E675F]" htmlFor="new-it-day">
+                  日期
+                </label>
+                <select
+                  id="new-it-day"
+                  value={formDay}
+                  onChange={(e) => setFormDay(Number(e.target.value))}
+                  className="w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                >
+                  {trip.days.map((d) => (
+                    <option key={d.day} value={d.day}>
+                      Day {d.day} · {d.date} ({d.region})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className={selectedDay === 'all' ? 'sm:col-span-3' : 'sm:col-span-3'}>
+              <label className="mb-1 block text-[11px] font-semibold text-[#6E675F]" htmlFor="new-it-time">
+                時間
+              </label>
+              <input
+                id="new-it-time"
+                type="time"
+                value={formTime}
+                onChange={(e) => setFormTime(e.target.value)}
+                required
+                className="w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+              />
+            </div>
+
+            <div className={selectedDay === 'all' ? 'sm:col-span-6' : 'sm:col-span-9'}>
+              <label className="mb-1 block text-[11px] font-semibold text-[#6E675F]" htmlFor="new-it-title">
+                行程名稱
+              </label>
+              <input
+                id="new-it-title"
+                type="text"
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder="例如：海邊喝椰子水 / 咖啡廳放空"
+                required
+                className="w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          {/* Simple Category Pills */}
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_CATEGORIES.map((cat) => {
+              const m = CATEGORY_META[cat];
+              const active = formCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setFormCategory(cat)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-[var(--theme-primary)] text-white'
+                      : 'border border-[#E6DDD0] bg-[#FAF7F2] text-[#665F57] hover:bg-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <input
+              type="text"
+              value={formSpotName}
+              onChange={(e) => setFormSpotName(e.target.value)}
+              placeholder="地點名稱（選填，會自動產生 Google Maps 按鈕）"
+              className="rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+            />
+            <input
+              type="text"
+              value={formSpotMap}
+              onChange={(e) => setFormSpotMap(e.target.value)}
+              placeholder="Google Maps 網址或精準地址（選填）"
+              className="rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+            />
+          </div>
+
+          <input
+            type="text"
+            value={formDesc}
+            onChange={(e) => setFormDesc(e.target.value)}
+            placeholder="簡短備註（選填）"
+            className="w-full rounded-xl border border-[#E2D8C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#2C2A29] outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+          />
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="rounded-full border border-[#E2D8C8] bg-white px-4 py-1.5 text-xs font-semibold text-[#6E675F] cursor-pointer"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              disabled={isSyncing}
+              className="rounded-full bg-[var(--theme-primary)] px-5 py-1.5 text-xs font-semibold text-white shadow-xs hover:opacity-90 disabled:opacity-60 cursor-pointer"
+            >
+              {isSyncing ? '儲存中...' : '加入行程'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Day Sections */}
       {visibleDays.length === 0 ? (

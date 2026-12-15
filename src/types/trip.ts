@@ -17,6 +17,7 @@ export interface SpotLink {
   mapUrl?: string;
   url?: string;
   tag?: string;
+  customChangeId?: string;
 }
 
 export interface ItineraryItem {
@@ -32,6 +33,7 @@ export interface ItineraryItem {
   links?: { label: string; url: string }[];
   bookingRefKey?: string;
   tips?: string;
+  customChangeId?: string;
 }
 
 export interface ItineraryDay {
@@ -103,6 +105,8 @@ export interface EntryStep {
   cost?: string;
   summary: string;
   highlights: string[];
+  source?: string;
+  warning?: string;
   officialUrl?: string;
   officialLabel?: string;
   guideUrl?: string;
@@ -115,6 +119,8 @@ export interface PrepNoticeItem {
   title: string;
   detail: string;
   important?: boolean;
+  source?: string;
+  sourceUrl?: string;
 }
 
 export interface ExploreSpot {
@@ -127,6 +133,7 @@ export interface ExploreSpot {
   mapUrl?: string;
   url?: string;
   dayRef?: number;
+  customChangeId?: string;
 }
 
 export interface PackingItem {
@@ -148,6 +155,24 @@ export interface LocalPhrase {
   meaning: string;
   phrase: string;
   pronunciation: string;
+  lang?: string;
+}
+
+export type TripChangeKind =
+  | 'itinerary_add'
+  | 'itinerary_delete'
+  | 'spot_add'
+  | 'spot_delete'
+  | 'explore_add'
+  | 'explore_delete';
+
+export interface TripChangeRecord {
+  id: string;
+  trip_id: string;
+  kind: TripChangeKind;
+  target_key: string;
+  payload: Record<string, unknown>;
+  created_at: string;
 }
 
 export interface TripSummary {

@@ -2,9 +2,11 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { TripSecurityProvider } from '../context/TripSecurityContext';
+import { TripEditsProvider, useTripEdits } from '../context/TripEditsContext';
 import { PasscodeModal } from '../components/PasscodeModal';
 import { BALI_2026_PUBLIC } from '../data/trips/bali-2026/public';
 import { encryptJson } from '../lib/crypto';
+import { LocalTripEditsRepository } from '../lib/tripEditsRepo';
 import type { EncryptedPayload, TripPublicData, TripSensitiveData } from '../types/trip';
 
 export const TEST_PASSCODE = 'test-pass-123';
@@ -103,6 +105,16 @@ interface RenderTripOptions {
   preUnlock?: boolean;
 }
 
+function TripOutletBridge() {
+  const { effectiveTrip } = useTripEdits();
+  return (
+    <>
+      <Outlet context={{ trip: effectiveTrip }} />
+      <PasscodeModal />
+    </>
+  );
+}
+
 export function renderTripView({
   element,
   initialEntry = '/trip/bali-2026',
@@ -114,11 +126,14 @@ export function renderTripView({
     sessionStorage.setItem(`wandernote:pass:${trip.summary.id}`, TEST_PASSCODE);
   }
 
+  const localRepo = new LocalTripEditsRepository();
+
   function Wrapper() {
     return (
       <TripSecurityProvider tripId={trip.summary.id} encrypted={encrypted}>
-        <Outlet context={{ trip }} />
-        <PasscodeModal />
+        <TripEditsProvider baseTrip={trip} repo={localRepo}>
+          <TripOutletBridge />
+        </TripEditsProvider>
       </TripSecurityProvider>
     );
   }

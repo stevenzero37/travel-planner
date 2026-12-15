@@ -19,15 +19,12 @@ import {
 import { getTripById, TRIPS } from '../../data/trips';
 import { getTheme } from '../../styles/themes';
 import { TripSecurityProvider, useTripSecurity } from '../../context/TripSecurityContext';
+import { TripEditsProvider, useTripEdits } from '../../context/TripEditsContext';
 import { PasscodeModal } from '../PasscodeModal';
 import { SearchModal } from '../SearchModal';
-import type { TripPublicData } from '../../types/trip';
 
-interface TripShellProps {
-  trip: TripPublicData;
-}
-
-function TripShell({ trip }: TripShellProps) {
+function TripShell() {
+  const { effectiveTrip: trip } = useTripEdits();
   const { isUnlocked, hasEncryptedData, openUnlockModal, lock } = useTripSecurity();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -310,7 +307,9 @@ export function TripLayout() {
 
   return (
     <TripSecurityProvider tripId={registered.summary.id} encrypted={registered.encryptedSensitive}>
-      <TripShell trip={registered.publicData} />
+      <TripEditsProvider baseTrip={registered.publicData}>
+        <TripShell />
+      </TripEditsProvider>
     </TripSecurityProvider>
   );
 }
