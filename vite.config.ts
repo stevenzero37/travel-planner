@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -37,6 +37,27 @@ function resolveAppVersionMeta() {
   return { version, commit, buildTime };
 }
 
+function emitReleaseNotesPlugin(): Plugin {
+  const sourceUrl = new URL('./src/data/releaseNotes.json', import.meta.url);
+  return {
+    name: 'emit-release-notes',
+    configureServer(server) {
+      server.middlewares.use(`${basePath}release-notes.json`, (_req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(readFileSync(sourceUrl, 'utf-8'));
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'release-notes.json',
+        source: readFileSync(sourceUrl, 'utf-8'),
+      });
+    },
+  };
+}
+
 const appMeta = resolveAppVersionMeta();
 
 export default defineConfig({
@@ -49,8 +70,9 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    emitReleaseNotesPlugin(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'WanderNote 旅遊隨身手冊',
@@ -72,7 +94,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,json,woff2}'],
+        globIgnores: ['**/release-notes.json'],
         runtimeCaching: [
+          {
+            urlPattern: /\/release-notes\.json(\?.*)?$/i,
+            handler: 'NetworkOnly',
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
