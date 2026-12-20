@@ -18,13 +18,35 @@ export interface NewItineraryInput {
   endTime?: string;
   title: string;
   category: ItineraryCategory;
+  region?: string;
   description?: string;
+  tips?: string;
   spotName?: string;
   spotMapInput?: string;
 }
 
+export interface UpdateItineraryInput {
+  itemId: string;
+  day: number;
+  time: string;
+  endTime?: string;
+  title: string;
+  category: ItineraryCategory;
+  region?: string;
+  description?: string;
+  tips?: string;
+}
+
 export interface NewSpotInput {
   itemId: string;
+  name: string;
+  note?: string;
+  mapInput?: string;
+}
+
+export interface UpdateSpotInput {
+  itemId: string;
+  originalSpot: SpotLink;
   name: string;
   note?: string;
   mapInput?: string;
@@ -47,8 +69,10 @@ interface TripEditsContextValue {
   syncError: string | null;
   clearSyncError: () => void;
   addItineraryItem: (input: NewItineraryInput) => Promise<void>;
+  updateItineraryItem: (input: UpdateItineraryInput) => Promise<void>;
   deleteItineraryItem: (item: ItineraryItem) => Promise<void>;
   addSpotToItem: (input: NewSpotInput) => Promise<void>;
+  updateSpotInItem: (input: UpdateSpotInput) => Promise<void>;
   deleteSpotFromItem: (itemId: string, spot: SpotLink) => Promise<void>;
   addExploreSpot: (input: NewExploreInput) => Promise<void>;
   deleteExploreSpot: (spot: ExploreSpot) => Promise<void>;
@@ -125,7 +149,9 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
         setSyncError(
           msg.includes('INVALID_PASSCODE')
             ? '雲端驗證通行碼失敗，請確認 Supabase 已設定相同的夥伴通行碼'
-            : msg,
+            : msg.includes('trip_custom_changes_kind_check')
+              ? 'Supabase 資料表尚未升級支援「修改行程／地點」，請至 Supabase SQL Editor 執行最新的 supabase/schema.sql 升級指令'
+              : msg,
         );
       }
       throw err;
@@ -161,8 +187,9 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
             endTime: input.endTime?.trim() || undefined,
             title: input.title.trim(),
             category: input.category,
-            region: dayObj?.region,
+            region: input.region?.trim() || dayObj?.region,
             description: input.description?.trim() || undefined,
+            tips: input.tips?.trim() || undefined,
             recommendations: recommendations.length > 0 ? recommendations : undefined,
           },
         });
@@ -170,6 +197,32 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
       });
     },
     [activeRepo, baseTrip.days, baseTrip.summary.countryEn, baseTrip.summary.destination, requirePasscode, runMutation, tripId],
+  );
+
+  const updateItineraryItem = useCallback(
+    async (input: UpdateItineraryInput) => {
+      const code = requirePasscode();
+      await runMutation(async () => {
+        const record = await activeRepo.addChange({
+          tripId,
+          passcode: code,
+          kind: 'itinerary_update',
+          targetKey: input.itemId,
+          payload: {
+            day: input.day,
+            time: input.time.trim(),
+            endTime: input.endTime?.trim() || null,
+            title: input.title.trim(),
+            category: input.category,
+            region: input.region?.trim() || null,
+            description: input.description?.trim() || null,
+            tips: input.tips?.trim() || null,
+          },
+        });
+        setChanges((prev) => [...prev.filter((c) => c.id !== record.id), record]);
+      });
+    },
+    [activeRepo, requirePasscode, runMutation, tripId],
   );
 
   const deleteItineraryItem = useCallback(
@@ -209,6 +262,32 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
             name: input.name.trim(),
             note: input.note?.trim() || undefined,
             ...mapFields,
+          },
+        });
+        setChanges((prev) => [...prev.filter((c) => c.id !== record.id), record]);
+      });
+    },
+    [activeRepo, baseTrip.summary.countryEn, baseTrip.summary.destination, requirePasscode, runMutation, tripId],
+  );
+
+  const updateSpotInItem = useCallback(
+    async (input: UpdateSpotInput) => {
+      const code = requirePasscode();
+      await runMutation(async () => {
+        const fallback = `${input.name.trim()}, ${baseTrip.summary.destination}, ${baseTrip.summary.countryEn}`;
+        const mapFields = parseMapInput(input.mapInput, fallback);
+        const record = await activeRepo.addChange({
+          tripId,
+          passcode: code,
+          kind: 'spot_update',
+          targetKey: input.itemId,
+          payload: {
+            matchName: input.originalSpot.name,
+            matchChangeId: input.originalSpot.customChangeId,
+            name: input.name.trim(),
+            note: input.note?.trim() || null,
+            mapUrl: mapFields.mapUrl ?? null,
+            mapQuery: mapFields.mapQuery ?? null,
           },
         });
         setChanges((prev) => [...prev.filter((c) => c.id !== record.id), record]);
@@ -299,8 +378,10 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
         syncError,
         clearSyncError: () => setSyncError(null),
         addItineraryItem,
+        updateItineraryItem,
         deleteItineraryItem,
         addSpotToItem,
+        updateSpotInItem,
         deleteSpotFromItem,
         addExploreSpot,
         deleteExploreSpot,

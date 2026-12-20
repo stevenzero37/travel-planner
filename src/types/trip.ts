@@ -34,6 +34,7 @@ export interface ItineraryItem {
   bookingRefKey?: string;
   tips?: string;
   customChangeId?: string;
+  editedChangeId?: string;
 }
 
 export interface ItineraryDay {
@@ -160,8 +161,10 @@ export interface LocalPhrase {
 
 export type TripChangeKind =
   | 'itinerary_add'
+  | 'itinerary_update'
   | 'itinerary_delete'
   | 'spot_add'
+  | 'spot_update'
   | 'spot_delete'
   | 'explore_add'
   | 'explore_delete';

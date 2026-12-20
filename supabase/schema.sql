@@ -18,11 +18,13 @@ alter table public.trip_passcodes enable row level security;
 create table if not exists public.trip_custom_changes (
   id uuid primary key default gen_random_uuid(),
   trip_id text not null,
-  kind text not null check (
+  kind text not null constraint trip_custom_changes_kind_check check (
     kind in (
       'itinerary_add',
+      'itinerary_update',
       'itinerary_delete',
       'spot_add',
+      'spot_update',
       'spot_delete',
       'explore_add',
       'explore_delete'
@@ -32,6 +34,24 @@ create table if not exists public.trip_custom_changes (
   payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+
+-- Idempotent migration for existing deployments upgrading to support itinerary_update & spot_update
+alter table public.trip_custom_changes
+  drop constraint if exists trip_custom_changes_kind_check;
+
+alter table public.trip_custom_changes
+  add constraint trip_custom_changes_kind_check check (
+    kind in (
+      'itinerary_add',
+      'itinerary_update',
+      'itinerary_delete',
+      'spot_add',
+      'spot_update',
+      'spot_delete',
+      'explore_add',
+      'explore_delete'
+    )
+  );
 
 create index if not exists idx_trip_custom_changes_trip_created
   on public.trip_custom_changes (trip_id, created_at asc);

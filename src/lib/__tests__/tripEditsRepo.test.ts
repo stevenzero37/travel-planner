@@ -87,4 +87,62 @@ describe('TripEditsRepository', () => {
     });
     expect(deleted).toBe(true);
   });
+
+  it('sends itinerary_update and spot_update via add_trip_change RPC', async () => {
+    const updateRow = {
+      id: 'uuid-upd-1',
+      trip_id: 'bali-2026',
+      kind: 'itinerary_update',
+      target_key: 'd1-dinner',
+      payload: { day: 1, time: '18:30', title: '提早晚餐' },
+      created_at: '2026-12-15T12:10:00Z',
+    };
+    const spotUpdateRow = {
+      id: 'uuid-spot-upd-1',
+      trip_id: 'bali-2026',
+      kind: 'spot_update',
+      target_key: 'd1-dinner',
+      payload: { matchName: 'Penny Lane', name: 'Penny Lane Bali' },
+      created_at: '2026-12-15T12:11:00Z',
+    };
+
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: updateRow, error: null })
+      .mockResolvedValueOnce({ data: spotUpdateRow, error: null });
+
+    const fakeClient = {
+      from: vi.fn(),
+      rpc,
+      channel: vi.fn(),
+      removeChannel: vi.fn(),
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const repo = new SupabaseTripEditsRepository(fakeClient as any);
+    const updated = await repo.addChange({
+      tripId: 'bali-2026',
+      passcode: 'valid-pass',
+      kind: 'itinerary_update',
+      targetKey: 'd1-dinner',
+      payload: { day: 1, time: '18:30', title: '提早晚餐' },
+    });
+    expect(updated.id).toBe('uuid-upd-1');
+    expect(rpc).toHaveBeenCalledWith('add_trip_change', {
+      p_trip_id: 'bali-2026',
+      p_passcode: 'valid-pass',
+      p_kind: 'itinerary_update',
+      p_target_key: 'd1-dinner',
+      p_payload: { day: 1, time: '18:30', title: '提早晚餐' },
+    });
+
+    const spotUpdated = await repo.addChange({
+      tripId: 'bali-2026',
+      passcode: 'valid-pass',
+      kind: 'spot_update',
+      targetKey: 'd1-dinner',
+      payload: { matchName: 'Penny Lane', name: 'Penny Lane Bali' },
+    });
+    expect(spotUpdated.id).toBe('uuid-spot-upd-1');
+  });
 });

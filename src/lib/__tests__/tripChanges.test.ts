@@ -115,4 +115,169 @@ describe('applyTripChanges', () => {
     expect(merged.exploreSpots.some((s) => s.id === 'exp-custom-1' && s.customChangeId === 'chg-exp-add')).toBe(true);
     expect(merged.exploreSpots.some((s) => s.id === 'exp-atlas')).toBe(false);
   });
+
+  it('updates an existing itinerary item fields, clears optional fields, and re-sorts chronologically', () => {
+    const changes: TripChangeRecord[] = [
+      {
+        id: 'chg-upd-1',
+        trip_id: 'bali-2026',
+        kind: 'itinerary_update',
+        target_key: 'd1-dinner',
+        payload: {
+          day: 1,
+          time: '16:15',
+          endTime: '18:00',
+          title: '提早吃 Canggu 夕陽晚餐',
+          category: 'relax',
+          region: 'Batu Bolong',
+          description: '改去海邊吃早晚餐看夕陽',
+          tips: '建議 16:00 前到比較好找位子',
+        },
+        created_at: '2026-12-15T10:10:00Z',
+      },
+      {
+        id: 'chg-upd-2',
+        trip_id: 'bali-2026',
+        kind: 'itinerary_update',
+        target_key: 'd1-flight',
+        payload: {
+          day: 1,
+          time: '09:05',
+          endTime: null,
+          title: '飛往峇里島（中華航空 CI771）',
+          category: 'flight',
+          region: 'TPE ➔ DPS',
+          description: null,
+          tips: null,
+        },
+        created_at: '2026-12-15T10:11:00Z',
+      },
+    ];
+
+    const merged = applyTripChanges(BALI_2026_PUBLIC, changes);
+    const day1 = merged.days[0];
+    const times = day1.items.map((i) => i.time);
+    expect(times.indexOf('16:15')).toBeGreaterThan(times.indexOf('15:00'));
+    expect(times.indexOf('16:15')).toBeLessThan(times.indexOf('17:00'));
+
+    const updatedDinner = day1.items.find((i) => i.id === 'd1-dinner')!;
+    expect(updatedDinner.title).toBe('提早吃 Canggu 夕陽晚餐');
+    expect(updatedDinner.endTime).toBe('18:00');
+    expect(updatedDinner.category).toBe('relax');
+    expect(updatedDinner.region).toBe('Batu Bolong');
+    expect(updatedDinner.description).toBe('改去海邊吃早晚餐看夕陽');
+    expect(updatedDinner.tips).toBe('建議 16:00 前到比較好找位子');
+    expect(updatedDinner.recommendations?.length).toBeGreaterThan(0);
+
+    const updatedFlight = day1.items.find((i) => i.id === 'd1-flight')!;
+    expect(updatedFlight.endTime).toBeUndefined();
+    expect(updatedFlight.description).toBeUndefined();
+    expect(updatedFlight.tips).toBeUndefined();
+
+    // Base trip remains immutable
+    expect(BALI_2026_PUBLIC.days[0].items.find((i) => i.id === 'd1-dinner')?.time).toBe('19:00');
+  });
+
+  it('moves an itinerary item to another day and still supports later deletion', () => {
+    const moveChanges: TripChangeRecord[] = [
+      {
+        id: 'chg-move-1',
+        trip_id: 'bali-2026',
+        kind: 'itinerary_update',
+        target_key: 'd1-dinner',
+        payload: {
+          day: 2,
+          time: '12:30',
+          title: 'Day 2 中午改吃 Canggu 人氣餐廳',
+          category: 'food',
+        },
+        created_at: '2026-12-15T10:20:00Z',
+      },
+    ];
+
+    const moved = applyTripChanges(BALI_2026_PUBLIC, moveChanges);
+    expect(moved.days[0].items.some((i) => i.id === 'd1-dinner')).toBe(false);
+    const day2Times = moved.days[1].items.map((i) => i.time);
+    expect(day2Times.indexOf('12:30')).toBeGreaterThan(day2Times.indexOf('11:00'));
+    expect(day2Times.indexOf('12:30')).toBeLessThan(day2Times.indexOf('14:00'));
+
+    const deletedAfterMove = applyTripChanges(BALI_2026_PUBLIC, [
+      ...moveChanges,
+      {
+        id: 'chg-del-after-move',
+        trip_id: 'bali-2026',
+        kind: 'itinerary_delete',
+        target_key: 'd1-dinner',
+        payload: {},
+        created_at: '2026-12-15T10:25:00Z',
+      },
+    ]);
+    expect(deletedAfterMove.days[1].items.some((i) => i.id === 'd1-dinner')).toBe(false);
+  });
+
+  it('updates a custom itinerary item and safely ignores orphaned updates after deletion', () => {
+    const addChange: TripChangeRecord = {
+      id: 'chg-add-c1',
+      trip_id: 'bali-2026',
+      kind: 'itinerary_add',
+      target_key: 'day-1',
+      payload: {
+        id: 'custom-it-99',
+        time: '16:00',
+        title: '原本自訂行程',
+        category: 'activity',
+      },
+      created_at: '2026-12-15T10:00:00Z',
+    };
+    const updateChange: TripChangeRecord = {
+      id: 'chg-upd-c1',
+      trip_id: 'bali-2026',
+      kind: 'itinerary_update' as TripChangeRecord['kind'],
+      target_key: 'custom-it-99',
+      payload: {
+        day: 1,
+        time: '18:00',
+        title: '更新後自訂行程',
+        category: 'food',
+      },
+      created_at: '2026-12-15T10:05:00Z',
+    };
+
+    const merged = applyTripChanges(BALI_2026_PUBLIC, [addChange, updateChange]);
+    const item = merged.days[0].items.find((i) => i.id === 'custom-it-99')!;
+    expect(item.title).toBe('更新後自訂行程');
+    expect(item.time).toBe('18:00');
+    expect(item.customChangeId).toBe('chg-add-c1');
+
+    // If original add change is deleted, orphaned update should not throw or recreate item
+    const orphaned = applyTripChanges(BALI_2026_PUBLIC, [updateChange]);
+    expect(orphaned.days[0].items.some((i) => i.id === 'custom-it-99')).toBe(false);
+  });
+
+  it('updates an existing spot in place and switches cleanly between mapUrl and mapQuery', () => {
+    const changes: TripChangeRecord[] = [
+      {
+        id: 'chg-spot-upd',
+        trip_id: 'bali-2026',
+        kind: 'spot_update',
+        target_key: 'd1-dinner',
+        payload: {
+          matchName: 'Penny Lane',
+          name: 'Penny Lane Canggu',
+          note: '必點漢堡與奶昔',
+          mapUrl: null,
+          mapQuery: 'Penny Lane, Jl. Munduk Catu No.9, Canggu, Bali',
+        },
+        created_at: '2026-12-15T10:30:00Z',
+      },
+    ];
+
+    const merged = applyTripChanges(BALI_2026_PUBLIC, changes);
+    const dinner = merged.days[0].items.find((i) => i.id === 'd1-dinner')!;
+    const idx = dinner.recommendations?.findIndex((r) => r.name === 'Penny Lane Canggu');
+    expect(idx).toBe(1); // Keeps original position
+    expect(dinner.recommendations?.[1].note).toBe('必點漢堡與奶昔');
+    expect(dinner.recommendations?.[1].mapUrl).toBeUndefined();
+    expect(dinner.recommendations?.[1].mapQuery).toBe('Penny Lane, Jl. Munduk Catu No.9, Canggu, Bali');
+  });
 });

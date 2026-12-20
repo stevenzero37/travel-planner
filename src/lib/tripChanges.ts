@@ -1,5 +1,6 @@
 import type {
   ExploreSpot,
+  ItineraryCategory,
   ItineraryDay,
   ItineraryItem,
   SpotLink,
@@ -11,6 +12,12 @@ function parseMinutes(timeStr: string): number {
   const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})/);
   if (!match) return 24 * 60 + 99;
   return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function cleanOptionalString(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 export function applyTripChanges(
@@ -46,20 +53,81 @@ export function applyTripChanges(
         const newItem: ItineraryItem = {
           id: p.id || `custom-${chg.id}`,
           time: p.time,
-          endTime: p.endTime,
+          endTime: cleanOptionalString(p.endTime),
           title: p.title,
           category: p.category ?? 'sightseeing',
-          region: p.region ?? targetDay.region,
-          description: p.description,
+          region: cleanOptionalString(p.region) ?? targetDay.region,
+          description: cleanOptionalString(p.description),
           recommendations: Array.isArray(p.recommendations)
             ? p.recommendations.map((r) => ({ ...r }))
             : undefined,
-          tips: p.tips,
+          tips: cleanOptionalString(p.tips),
           customChangeId: chg.id,
         };
 
         targetDay.items.push(newItem);
         targetDay.items.sort((a, b) => parseMinutes(a.time) - parseMinutes(b.time));
+        break;
+      }
+
+      case 'itinerary_update': {
+        const p = chg.payload as {
+          day?: number;
+          time?: string;
+          endTime?: string | null;
+          title?: string;
+          category?: ItineraryCategory;
+          region?: string | null;
+          description?: string | null;
+          tips?: string | null;
+        };
+
+        let sourceDay: ItineraryDay | undefined;
+        let itemIndex = -1;
+        for (const day of days) {
+          const idx = day.items.findIndex(
+            (i) => i.id === chg.target_key || i.customChangeId === chg.target_key,
+          );
+          if (idx !== -1) {
+            sourceDay = day;
+            itemIndex = idx;
+            break;
+          }
+        }
+        if (!sourceDay || itemIndex === -1) break;
+
+        const item = sourceDay.items[itemIndex];
+        if (typeof p.time === 'string' && p.time.trim()) {
+          item.time = p.time.trim();
+        }
+        if ('endTime' in p) {
+          item.endTime = cleanOptionalString(p.endTime);
+        }
+        if (typeof p.title === 'string' && p.title.trim()) {
+          item.title = p.title.trim();
+        }
+        if (p.category) {
+          item.category = p.category;
+        }
+        if ('region' in p) {
+          item.region = cleanOptionalString(p.region);
+        }
+        if ('description' in p) {
+          item.description = cleanOptionalString(p.description);
+        }
+        if ('tips' in p) {
+          item.tips = cleanOptionalString(p.tips);
+        }
+        item.editedChangeId = chg.id;
+
+        const destDay = typeof p.day === 'number' ? days.find((d) => d.day === p.day) : undefined;
+        if (destDay && destDay.day !== sourceDay.day) {
+          sourceDay.items.splice(itemIndex, 1);
+          destDay.items.push(item);
+          destDay.items.sort((a, b) => parseMinutes(a.time) - parseMinutes(b.time));
+        } else {
+          sourceDay.items.sort((a, b) => parseMinutes(a.time) - parseMinutes(b.time));
+        }
         break;
       }
 
@@ -88,6 +156,44 @@ export function applyTripChanges(
               customChangeId: chg.id,
             });
             item.recommendations = list;
+            break;
+          }
+        }
+        break;
+      }
+
+      case 'spot_update': {
+        const p = chg.payload as {
+          matchName?: string;
+          matchChangeId?: string;
+          name?: string;
+          note?: string | null;
+          mapQuery?: string | null;
+          mapUrl?: string | null;
+          url?: string | null;
+        };
+        if (!p.name || !p.name.trim()) break;
+        for (const day of days) {
+          const item = day.items.find(
+            (i) => i.id === chg.target_key || i.customChangeId === chg.target_key,
+          );
+          if (item && item.recommendations) {
+            const idx = item.recommendations.findIndex((r) => {
+              if (p.matchChangeId && r.customChangeId === p.matchChangeId) return true;
+              if (p.matchName && r.name === p.matchName) return true;
+              return false;
+            });
+            if (idx !== -1) {
+              const existing = item.recommendations[idx];
+              item.recommendations[idx] = {
+                ...existing,
+                name: p.name.trim(),
+                note: 'note' in p ? cleanOptionalString(p.note) : existing.note,
+                mapQuery: 'mapQuery' in p ? cleanOptionalString(p.mapQuery) : existing.mapQuery,
+                mapUrl: 'mapUrl' in p ? cleanOptionalString(p.mapUrl) : existing.mapUrl,
+                url: 'url' in p ? cleanOptionalString(p.url) : existing.url,
+              };
+            }
             break;
           }
         }

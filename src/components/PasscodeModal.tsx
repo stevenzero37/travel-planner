@@ -53,7 +53,7 @@ export function PasscodeModal() {
 
         <h2 className="text-lg font-bold text-[#2C2A29]">夥伴專屬通行碼</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-[#6E675F]">
-          輸入通行碼即可在你的裝置解鎖檢視機票訂位碼、住宿預訂編號、Klook 憑證與拆帳明細。
+          輸入通行碼即可在你的裝置解鎖檢視機票訂位碼、住宿預訂編號、Klook 憑證與拆帳明細，並開啟行程與探索清單的新增、編輯與刪除權限。
         </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">

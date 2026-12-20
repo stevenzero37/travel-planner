@@ -15,6 +15,8 @@ describe('ItineraryView', () => {
     // Editing requires partner passcode
     expect(screen.getByRole('button', { name: /解鎖編輯行程/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /新增行程/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^編輯行程/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^刪除行程/ })).not.toBeInTheDocument();
   });
 
   it('switches days and filters items by category', async () => {
@@ -76,7 +78,7 @@ describe('ItineraryView', () => {
     await user.click(addBtn);
 
     // Fill simple add itinerary form
-    const timeInput = screen.getByLabelText('時間');
+    const timeInput = screen.getByLabelText('開始時間');
     await user.clear(timeInput);
     await user.type(timeInput, '16:15');
     await user.type(screen.getByPlaceholderText(/例如：海邊喝椰子水/), '海邊看衝浪');
@@ -107,6 +109,105 @@ describe('ItineraryView', () => {
     await user.click(screen.getByRole('button', { name: '刪除行程 海邊看衝浪' }));
     await waitFor(() => {
       expect(screen.queryByText('海邊看衝浪')).not.toBeInTheDocument();
+    });
+  });
+
+  it('edits existing itinerary time, content, tips, and moves item across days when unlocked', async () => {
+    const user = userEvent.setup();
+    const encrypted = await createTestEncryptedPayload();
+
+    renderTripView({
+      element: <ItineraryView />,
+      encrypted,
+      preUnlock: true,
+    });
+
+    // Edit Day 1 dinner inline
+    const editBtn = await screen.findByRole('button', { name: '編輯行程 Canggu 第一晚晚餐' });
+    await user.click(editBtn);
+
+    const startTimeInput = screen.getByLabelText('開始時間');
+    await user.clear(startTimeInput);
+    await user.type(startTimeInput, '16:30');
+
+    const endTimeInput = screen.getByLabelText('結束時間（選填）');
+    await user.type(endTimeInput, '18:15');
+
+    const titleInput = screen.getByLabelText('行程名稱');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Canggu 夕陽提早晚餐');
+
+    const descInput = screen.getByLabelText('行程內容與備註（選填）');
+    await user.clear(descInput);
+    await user.type(descInput, '改吃海景早晚餐並看日落');
+
+    const tipsInput = screen.getByLabelText('貼心小提醒（選填）');
+    await user.type(tipsInput, '記得先用 WhatsApp 訂位');
+
+    await user.click(screen.getByRole('button', { name: '儲存變更' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Canggu 夕陽提早晚餐')).toBeInTheDocument();
+      expect(screen.getByText('16:30 – 18:15')).toBeInTheDocument();
+      expect(screen.getByText('改吃海景早晚餐並看日落')).toBeInTheDocument();
+      expect(screen.getByText('記得先用 WhatsApp 訂位')).toBeInTheDocument();
+    });
+
+    // Move the updated item from Day 1 to Day 2
+    await user.click(screen.getByRole('button', { name: '編輯行程 Canggu 夕陽提早晚餐' }));
+    await user.selectOptions(screen.getByLabelText('天數'), '2');
+    await user.click(screen.getByRole('button', { name: '儲存變更' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Canggu 夕陽提早晚餐' })).not.toBeInTheDocument();
+      expect(screen.getByText(/已將「Canggu 夕陽提早晚餐」移至 Day 2/)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: '前往 Day 2' }));
+    expect(screen.getByText('Canggu 夕陽提早晚餐')).toBeInTheDocument();
+  });
+
+  it('supports editing spots inline and quick-adding to any day in All Days overview', async () => {
+    const user = userEvent.setup();
+    const encrypted = await createTestEncryptedPayload();
+
+    renderTripView({
+      element: <ItineraryView />,
+      encrypted,
+      preUnlock: true,
+    });
+
+    // Inline edit Penny Lane spot on Day 1 dinner
+    const editSpotBtn = await screen.findByRole('button', { name: '編輯地點 Penny Lane' });
+    await user.click(editSpotBtn);
+
+    const spotNameInput = screen.getByLabelText('地點名稱');
+    await user.clear(spotNameInput);
+    await user.type(spotNameInput, 'Penny Lane Canggu');
+    const spotNoteInput = screen.getByLabelText('地點短註解');
+    await user.clear(spotNoteInput);
+    await user.type(spotNoteInput, '招牌浮誇漢堡');
+
+    await user.click(screen.getByRole('button', { name: '儲存地點變更' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Penny Lane Canggu/ })).toBeInTheDocument();
+      expect(screen.getByText(/招牌浮誇漢堡/)).toBeInTheDocument();
+    });
+
+    // Switch to All Days overview and quick-add directly into Day 4
+    await user.click(screen.getByRole('button', { name: /全部總覽/ }));
+    const quickAddDay4 = screen.getByRole('button', { name: /新增 Day 4 行程/ });
+    await user.click(quickAddDay4);
+
+    const timeInput = screen.getByLabelText('開始時間');
+    await user.clear(timeInput);
+    await user.type(timeInput, '14:30');
+    await user.type(screen.getByLabelText('行程名稱'), '烏布精品咖啡小憩');
+    await user.click(screen.getByRole('button', { name: '加入行程' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('烏布精品咖啡小憩')).toBeInTheDocument();
     });
   });
 });
