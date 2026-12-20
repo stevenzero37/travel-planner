@@ -1,3 +1,5 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -5,8 +7,45 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const basePath = process.env.VITE_BASE_PATH ?? '/travel-planner/';
 
+function resolveAppVersionMeta() {
+  const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
+    version?: string;
+  };
+  const version = pkg.version ?? '0.0.0';
+
+  let commit = process.env.GITHUB_SHA?.slice(0, 7) ?? '';
+  if (!commit) {
+    try {
+      commit = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim();
+    } catch {
+      commit = 'dev';
+    }
+  }
+
+  const buildTime = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+
+  return { version, commit, buildTime };
+}
+
+const appMeta = resolveAppVersionMeta();
+
 export default defineConfig({
   base: basePath,
+  define: {
+    __APP_VERSION__: JSON.stringify(appMeta.version),
+    __APP_COMMIT__: JSON.stringify(appMeta.commit),
+    __APP_BUILD_TIME__: JSON.stringify(appMeta.buildTime),
+  },
   plugins: [
     react(),
     tailwindcss(),

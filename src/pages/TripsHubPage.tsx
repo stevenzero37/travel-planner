@@ -15,6 +15,7 @@ import {
 import { TRIPS } from '../data/trips';
 import { getTheme } from '../styles/themes';
 import { copyToClipboard } from '../lib/utils';
+import { AppVersionFooter } from '../components/AppVersionFooter';
 
 export function TripsHubPage() {
   const [sharedId, setSharedId] = useState<string | null>(null);
@@ -254,6 +255,8 @@ export function TripsHubPage() {
             })}
           </div>
         </section>
+
+        <AppVersionFooter />
       </main>
     </div>
   );

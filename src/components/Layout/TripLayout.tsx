@@ -22,6 +22,7 @@ import { TripSecurityProvider, useTripSecurity } from '../../context/TripSecurit
 import { TripEditsProvider, useTripEdits } from '../../context/TripEditsContext';
 import { PasscodeModal } from '../PasscodeModal';
 import { SearchModal } from '../SearchModal';
+import { AppVersionFooter } from '../AppVersionFooter';
 
 function TripShell() {
   const { effectiveTrip: trip } = useTripEdits();
@@ -243,6 +244,8 @@ function TripShell() {
         <main className="mt-5">
           <Outlet context={{ trip }} />
         </main>
+
+        <AppVersionFooter />
       </div>
 
       {/* Mobile Bottom Navigation */}

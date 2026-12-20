@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
+  version?: string;
+};
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version ?? '1.0.0'),
+    __APP_COMMIT__: JSON.stringify('test'),
+    __APP_BUILD_TIME__: JSON.stringify('2026/12/20 00:00'),
+  },
   plugins: [react()],
   test: {
     environment: 'jsdom',

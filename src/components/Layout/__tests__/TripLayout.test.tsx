@@ -19,6 +19,7 @@ describe('TripLayout', () => {
     );
 
     expect(screen.getByRole('heading', { name: /峇里島跨年鬆弛之旅/ })).toBeInTheDocument();
+    expect(screen.getByTestId('app-version')).toHaveTextContent(/WanderNote v\d+\.\d+\.\d+/);
 
     // Open trip switcher dropdown
     await user.click(screen.getByRole('button', { name: /峇里島跨年鬆弛之旅/ }));

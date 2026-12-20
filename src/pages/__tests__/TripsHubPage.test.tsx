@@ -18,6 +18,8 @@ describe('TripsHubPage', () => {
 
     const enterLink = screen.getByRole('link', { name: /進入行程手冊/ });
     expect(enterLink).toHaveAttribute('href', '/trip/bali-2026');
+
+    expect(screen.getByTestId('app-version')).toHaveTextContent(/WanderNote v\d+\.\d+\.\d+/);
   });
 
   it('copies shareable link when clicking share button', async () => {
