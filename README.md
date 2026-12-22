@@ -27,6 +27,22 @@ npm run check:maps    # 線上驗證所有直達 Google Maps 連結有效性
 npm run build         # TypeScript 檢查與正式版 PWA 建置
 ```
 
+## 版本號定義規範（Semantic Versioning）
+
+本專案採用三碼版本號 `MAJOR.MINOR.PATCH`（定義於 `package.json`，每次進版同步更新 `src/data/releaseNotes.json`）：
+
+- **第一碼（Major：`X.0.0`）**：大版本更新，例如新增新的旅遊行程（如北海道、泰國等）。
+- **第二碼（Minor：`1.X.0`）**：新功能（Feature）或行程內容更新。
+- **第三碼（Patch：`1.3.X`）**：問題修正（Fix issue）或程式重構（Refactor）。
+
+更新版號指令（會同步更新 `package.json` 與 `package-lock.json`）：
+
+```bash
+npm version patch --no-git-tag-version # Fix issue / Refactor (x.y.Z)
+npm version minor --no-git-tag-version # Feature / 內容更新 (x.Y.0)
+npm version major --no-git-tag-version # 大版本 / 新增旅程 (X.0.0)
+```
+
 ## 如何新增下一趟旅程（例如日本、泰國）
 
 1. 在 `src/data/trips/<trip-id>/` 新增 `public.ts`（參考 `src/data/trips/bali-2026/public.ts` 與 `src/types/trip.ts`）。

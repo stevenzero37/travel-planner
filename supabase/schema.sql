@@ -59,6 +59,9 @@ create index if not exists idx_trip_custom_changes_trip_created
 alter table public.trip_custom_changes enable row level security;
 
 -- Public read access so travel partners immediately see latest synced itinerary
+grant usage on schema public to anon, authenticated;
+grant select on table public.trip_custom_changes to anon, authenticated;
+
 drop policy if exists "Public read trip changes" on public.trip_custom_changes;
 create policy "Public read trip changes"
   on public.trip_custom_changes

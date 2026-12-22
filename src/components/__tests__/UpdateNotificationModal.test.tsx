@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppUpdateProvider, LAST_SEEN_VERSION_KEY } from '../../context/AppUpdateContext';
 import { APP_VERSION_INFO } from '../../lib/version';
+import releaseNotes from '../../data/releaseNotes.json';
 import { AppVersionFooter } from '../AppVersionFooter';
 import { __setMockPwaHooks, __triggerMockNeedRefresh } from '../../test/pwaRegisterStub';
 
@@ -43,7 +44,7 @@ describe('AppUpdateProvider & UpdateNotificationModal', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`已更新至 v${APP_VERSION_INFO.version.replace(/\./g, '\\.')}`))).toBeInTheDocument();
-    expect(screen.getByText(/日出吉普車方案 A 與機場接送專區上線/)).toBeInTheDocument();
+    expect(screen.getByText(releaseNotes[0].title)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '我知道了' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
