@@ -210,4 +210,40 @@ describe('ItineraryView', () => {
       expect(screen.getByText('烏布精品咖啡小憩')).toBeInTheDocument();
     });
   });
+
+  it('displays Day 5 Plan A spots, Krisna vendor contact, and Day 7 updated 11:30 transfer & encrypted codes', async () => {
+    const encrypted = await createTestEncryptedPayload();
+
+    const { unmount } = renderTripView({
+      element: <ItineraryView />,
+      initialEntry: '/trip/bali-2026?day=5',
+      encrypted,
+      preUnlock: true,
+    });
+
+    expect(screen.getByText(/Krisna Bali Trekking Tour/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /WhatsApp 聯絡/ })).toHaveAttribute(
+      'href',
+      'https://wa.me/6281937607222',
+    );
+    expect(screen.getByRole('link', { name: /Tukad Cepung 瀑布/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Penglipuran 傳統村落/ })).toBeInTheDocument();
+    expect(screen.getByText('13:30')).toBeInTheDocument();
+    unmount();
+
+    renderTripView({
+      element: <ItineraryView />,
+      initialEntry: '/trip/bali-2026?day=7',
+      encrypted,
+      preUnlock: true,
+    });
+
+    expect(screen.getByText('11:30')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Batik Car/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /TMGO/ })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText(/訂單號 KLK-DEMO-333/)).toBeInTheDocument();
+    });
+  });
 });

@@ -32,7 +32,10 @@ export function SearchModal({ trip, isOpen, onClose }: SearchModalProps) {
       for (const item of day.items) {
         const recText = item.recommendations?.map((r) => `${r.name} ${r.note ?? ''}`).join(' ') ?? '';
         const optText = item.options?.map((o) => `${o.title} ${o.detail}`).join(' ') ?? '';
-        const hay = `${day.date} ${day.region} ${item.title} ${item.description ?? ''} ${recText} ${optText} ${item.tips ?? ''}`.toLowerCase();
+        const vendorText = item.vendorContact
+          ? `${item.vendorContact.name} ${item.vendorContact.phone ?? ''} ${item.vendorContact.email ?? ''}`
+          : '';
+        const hay = `${day.date} ${day.region} ${item.title} ${item.description ?? ''} ${recText} ${optText} ${vendorText} ${item.tips ?? ''}`.toLowerCase();
         if (hay.includes(q)) {
           found.push({
             id: `it-${item.id}`,
@@ -54,6 +57,20 @@ export function SearchModal({ trip, isOpen, onClose }: SearchModalProps) {
           section: stay.confirmed ? '已確認住宿' : '備選住宿',
           title: stay.name,
           subtitle: `${stay.dateRange} · ${stay.region}`,
+          to: `${base}/stay`,
+          kind: 'stay',
+        });
+      }
+    }
+
+    for (const tf of trip.transfers ?? []) {
+      const hay = `${tf.date} ${tf.time} ${tf.label} ${tf.route} ${tf.platform} ${tf.provider} ${tf.vehicleNote ?? ''} ${tf.pickupAddress ?? ''} ${tf.dropoffAddress ?? ''} ${tf.waitingPolicy ?? ''} ${tf.contact?.name ?? ''} ${tf.contact?.phone ?? ''}`.toLowerCase();
+      if (hay.includes(q)) {
+        found.push({
+          id: `tf-${tf.id}`,
+          section: `已預訂機場接送 · ${tf.date} ${tf.time}`,
+          title: `${tf.label}（${tf.platform} / ${tf.provider}）`,
+          subtitle: tf.route,
           to: `${base}/stay`,
           kind: 'stay',
         });

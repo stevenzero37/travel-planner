@@ -135,6 +135,14 @@ export const BALI_PLACES = {
     name: '巴杜爾火山 Mount Batur',
     mapQuery: 'Mount Batur, Kintamani, Bangli, Bali',
   },
+  tukadCepung: {
+    name: 'Tukad Cepung 瀑布',
+    mapQuery: 'Tukad Cepung Waterfall, Tembuku, Bangli, Bali',
+  },
+  penglipuranVillage: {
+    name: 'Penglipuran 傳統村落',
+    mapQuery: 'Penglipuran Village, Kubu, Bangli, Bali',
+  },
   tisCafe: {
     name: 'Tis Cafe Bali',
     mapQuery: 'Tis Cafe, Jl. Raya Tegallalang, Tegallalang, Bali',

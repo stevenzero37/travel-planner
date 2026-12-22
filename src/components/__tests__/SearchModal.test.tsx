@@ -26,6 +26,15 @@ describe('SearchModal', () => {
     await user.type(input, '不存在的地點XYZ');
     expect(screen.getByText(/找不到與「不存在的地點XYZ」相符的旅途資料/)).toBeInTheDocument();
 
+    // Search airport transfer & Plan A spots
+    await user.clear(input);
+    await user.type(input, 'BaliCab');
+    expect(screen.getAllByRole('button', { name: /BaliCab/ }).length).toBeGreaterThanOrEqual(2);
+
+    await user.clear(input);
+    await user.type(input, 'Tukad Cepung');
+    expect(screen.getAllByRole('button', { name: /Tukad Cepung/ }).length).toBeGreaterThan(0);
+
     // Search Penny Lane and click result closes modal
     await user.clear(input);
     await user.type(input, 'Penny Lane');

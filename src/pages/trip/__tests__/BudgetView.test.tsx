@@ -41,6 +41,10 @@ describe('BudgetView & PasscodeModal', () => {
     await waitFor(() => {
       expect(screen.getByText('測試 Villa 費用')).toBeInTheDocument();
       expect(screen.getByText(/訂單號 ACT-BATUR-01/)).toBeInTheDocument();
+      expect(screen.getByText(/通路單號 BK-DEMO-111/)).toBeInTheDocument();
+      // Flight KPI should only include flight (NT$ 15,000), while shared KPI includes transfer (NT$ 6,778)
+      expect(screen.getByText('NT$ 15,000')).toBeInTheDocument();
+      expect(screen.getByText('NT$ 6,778')).toBeInTheDocument();
     });
 
     // Filter expenses by 住宿

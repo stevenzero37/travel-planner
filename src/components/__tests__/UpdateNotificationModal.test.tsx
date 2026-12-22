@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppUpdateProvider, LAST_SEEN_VERSION_KEY } from '../../context/AppUpdateContext';
+import { APP_VERSION_INFO } from '../../lib/version';
 import { AppVersionFooter } from '../AppVersionFooter';
 import { __setMockPwaHooks, __triggerMockNeedRefresh } from '../../test/pwaRegisterStub';
 
@@ -41,12 +42,12 @@ describe('AppUpdateProvider & UpdateNotificationModal', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toBeInTheDocument();
-    expect(screen.getByText(/已更新至 v1\.2\.0/)).toBeInTheDocument();
-    expect(screen.getByText(/新增「版本更新通知視窗」/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`已更新至 v${APP_VERSION_INFO.version.replace(/\./g, '\\.')}`))).toBeInTheDocument();
+    expect(screen.getByText(/日出吉普車方案 A 與機場接送專區上線/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '我知道了' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe('1.2.0');
+    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe(APP_VERSION_INFO.version);
   });
 
   it('shows update-available modal with live fetched release notes when PWA detects a new version', async () => {
@@ -58,7 +59,7 @@ describe('AppUpdateProvider & UpdateNotificationModal', () => {
       new Response(
         JSON.stringify([
           {
-            version: '1.3.0',
+            version: '1.4.0',
             date: '2026/12/25',
             title: '聖誕行程優化版',
             highlights: ['新增景點路線時間估算', '修正手機版底部間距'],
@@ -79,13 +80,13 @@ describe('AppUpdateProvider & UpdateNotificationModal', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(screen.getByText(/發現新版本 v1\.3\.0/)).toBeInTheDocument();
+      expect(screen.getByText(/發現新版本 v1\.4\.0/)).toBeInTheDocument();
       expect(screen.getByText('聖誕行程優化版')).toBeInTheDocument();
       expect(screen.getByText('新增景點路線時間估算')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: /立即更新/ }));
     expect(updateSw).toHaveBeenCalledWith(true);
-    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe('1.3.0');
+    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe('1.4.0');
   });
 });

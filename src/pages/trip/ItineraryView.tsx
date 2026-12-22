@@ -8,7 +8,9 @@ import {
   ExternalLink,
   Lightbulb,
   Lock,
+  Mail,
   MapPin,
+  MessageCircle,
   Pencil,
   Plane,
   Plus,
@@ -23,7 +25,7 @@ import {
 import type { ItineraryCategory, ItineraryItem, SpotLink, TripPublicData } from '../../types/trip';
 import { useTripSecurity } from '../../context/TripSecurityContext';
 import { useTripEdits } from '../../context/TripEditsContext';
-import { buildGoogleMapsUrl } from '../../lib/utils';
+import { buildGoogleMapsUrl, formatTwd } from '../../lib/utils';
 import { CopyButton } from '../../components/CopyButton';
 import { ItineraryItemForm, type ItineraryFormValues } from '../../components/ItineraryItemForm';
 
@@ -314,6 +316,7 @@ export function ItineraryView() {
     const meta = CATEGORY_META[item.category];
     const Icon = meta.icon;
     const activityVoucher = item.bookingRefKey ? sensitiveData?.activities?.[item.bookingRefKey] : undefined;
+    const transferVoucher = item.transferRefKey ? sensitiveData?.transfers?.[item.transferRefKey] : undefined;
     const isAddingSpotHere = spotFormItemId === item.id;
     const isEditingSpotHere = editingSpot?.itemId === item.id;
     const isEditingThisItem = isUnlocked && editingItemId === item.id;
@@ -630,6 +633,36 @@ export function ItineraryView() {
               </div>
             )}
 
+            {/* Vendor Contact Strip (e.g., Sunrise Jeep Tour / Airport Transfer Provider) */}
+            {item.vendorContact && (
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#ECE4D8] bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
+                <span className="font-semibold text-[#3F3A35]">📞 {item.vendorContact.name}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {item.vendorContact.whatsappUrl && (
+                    <a
+                      href={item.vendorContact.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp 聯絡
+                    </a>
+                  )}
+                  {item.vendorContact.phone && (
+                    <CopyButton text={item.vendorContact.phone} label={item.vendorContact.phone} compact />
+                  )}
+                  {item.vendorContact.email && (
+                    <a
+                      href={`mailto:${item.vendorContact.email}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E2D8C8] bg-white px-2.5 py-1 text-xs font-medium text-[#575049] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)]"
+                    >
+                      <Mail className="h-3.5 w-3.5" /> {item.vendorContact.email}
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Encrypted Activity Voucher Block */}
             {item.bookingRefKey && (
               <div className="mt-3.5 rounded-2xl border border-dashed border-[#D6CBB9] bg-[#FCF9F3] p-3">
@@ -655,6 +688,60 @@ export function ItineraryView() {
                     <span className="inline-flex items-center gap-1.5 text-xs text-[#6E675F]">
                       <Lock className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
                       此行程已預訂完成，輸入夥伴通行碼可查看訂單號與憑證號
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openUnlockModal}
+                      className="rounded-full bg-[var(--theme-primary)] px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      解鎖查看
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Encrypted Transfer Booking Block */}
+            {item.transferRefKey && (
+              <div className="mt-3.5 rounded-2xl border border-dashed border-[#D6CBB9] bg-[#FCF9F3] p-3">
+                {isUnlocked && transferVoucher ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--theme-primary)]">
+                        <Car className="h-4 w-4" /> 已預訂接送憑證資訊
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {transferVoucher.platformBookingId && (
+                          <CopyButton
+                            text={transferVoucher.platformBookingId}
+                            label={`訂單號 ${transferVoucher.platformBookingId}`}
+                            compact
+                          />
+                        )}
+                        {transferVoucher.providerBookingId && (
+                          <CopyButton
+                            text={transferVoucher.providerBookingId}
+                            label={`供應商號 ${transferVoucher.providerBookingId}`}
+                            compact
+                          />
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5F5850]">
+                      {transferVoucher.totalTwd && (
+                        <span>
+                          費用：{formatTwd(transferVoucher.totalTwd)}
+                          {transferVoucher.perPersonTwd ? `（每人 ${formatTwd(transferVoucher.perPersonTwd)}）` : ''}
+                        </span>
+                      )}
+                      {transferVoucher.accountEmail && <span>預約信箱：{transferVoucher.accountEmail}</span>}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#6E675F]">
+                      <Lock className="h-3.5 w-3.5 text-[var(--theme-accent)]" />
+                      此機場接送已預訂完成，輸入夥伴通行碼可查看預訂編號與費用
                     </span>
                     <button
                       type="button"

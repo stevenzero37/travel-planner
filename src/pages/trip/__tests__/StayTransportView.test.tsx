@@ -37,6 +37,24 @@ describe('StayTransportView', () => {
       expect(screen.getByText('DEMORET')).toBeInTheDocument();
       expect(screen.getByText('HOTEL-1001')).toBeInTheDocument();
       expect(screen.getByText('HOTEL-2002')).toBeInTheDocument();
+      expect(screen.getByText(/BK-DEMO-111/)).toBeInTheDocument();
+      expect(screen.getByText(/PROV-DEMO-222/)).toBeInTheDocument();
+      expect(screen.getByText(/KLK-DEMO-333/)).toBeInTheDocument();
     });
+  });
+
+  it('renders confirmed airport transfer cards with provider contacts and policies', () => {
+    renderTripView({ element: <StayTransportView />, initialEntry: '/trip/bali-2026/stay' });
+
+    expect(screen.getByRole('heading', { name: /已預訂機場接送/ })).toBeInTheDocument();
+    expect(screen.getByText(/BaliCab/)).toBeInTheDocument();
+    expect(screen.getByText(/Batik Car/)).toBeInTheDocument();
+    expect(screen.getByText(/TMGO/)).toBeInTheDocument();
+    expect(screen.getByText(/等候 45 分鐘/)).toBeInTheDocument();
+    expect(screen.getByText(/等候 70 分鐘/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /WhatsApp/i })).toHaveAttribute(
+      'href',
+      'https://wa.me/6281139601533',
+    );
   });
 });

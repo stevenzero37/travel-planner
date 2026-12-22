@@ -9,10 +9,12 @@ import {
   ExternalLink,
   Lock,
   Luggage,
+  Mail,
   MapPin,
   MessageCircle,
   Phone,
   Plane,
+  Ticket,
 } from 'lucide-react';
 import type { TripPublicData } from '../../types/trip';
 import { useTripSecurity } from '../../context/TripSecurityContext';
@@ -335,6 +337,169 @@ export function StayTransportView() {
           </div>
         )}
       </section>
+
+      {/* Confirmed Airport Transfers */}
+      {trip.transfers && trip.transfers.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-[#2C2A29]">
+              <Car className="h-5 w-5 text-[var(--theme-primary)]" />
+              已預訂機場接送
+            </h2>
+            {!isUnlocked && (
+              <button
+                type="button"
+                onClick={openUnlockModal}
+                className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-white px-3 py-1 text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary-soft)] cursor-pointer"
+              >
+                <Lock className="h-3 w-3" /> 解鎖接送訂單號
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {trip.transfers.map((tf) => {
+              const secret = sensitiveData?.transfers?.[tf.id];
+              return (
+                <div key={tf.id} className="travel-card flex flex-col justify-between p-5">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="rounded-full bg-[var(--theme-primary-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--theme-primary)]">
+                        {tf.label}
+                      </span>
+                      <span className="rounded-full bg-[#F5EFE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#5E564E]">
+                        {tf.platform === tf.provider ? tf.provider : `${tf.platform} · ${tf.provider}`}
+                      </span>
+                    </div>
+
+                    <div className="font-display mt-2.5 text-xs font-bold text-[#6E675F]">
+                      {tf.date} · {tf.time}
+                      {tf.duration ? `（${tf.duration}）` : ''}
+                    </div>
+                    <h3 className="mt-1 text-base font-bold text-[#2C2A29]">{tf.route}</h3>
+
+                    {tf.vehicleNote && (
+                      <div className="mt-1.5 text-xs font-medium text-[#5F5850]">🚐 車型：{tf.vehicleNote}</div>
+                    )}
+
+                    {(tf.pickupAddress || tf.dropoffAddress) && (
+                      <div className="mt-3 space-y-1.5 rounded-2xl bg-[#FAF7F2] p-3 text-xs leading-relaxed text-[#575049]">
+                        {tf.pickupAddress && (
+                          <div>
+                            <span className="font-semibold text-[#2C2A29]">上車：</span>
+                            {tf.pickupAddress}
+                          </div>
+                        )}
+                        {tf.dropoffAddress && (
+                          <div>
+                            <span className="font-semibold text-[#2C2A29]">下車：</span>
+                            {tf.dropoffAddress}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-[#5F5850]">
+                      {tf.waitingPolicy && (
+                        <li className="flex items-start gap-1.5">
+                          <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--theme-primary)]" />
+                          <span>{tf.waitingPolicy}</span>
+                        </li>
+                      )}
+                      {tf.cancelPolicy && (
+                        <li className="flex items-start gap-1.5 text-amber-800">
+                          <Ticket className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                          <span>{tf.cancelPolicy}</span>
+                        </li>
+                      )}
+                    </ul>
+
+                    {tf.note && (
+                      <p className="mt-2.5 rounded-xl bg-amber-50/80 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+                        ⚠️ {tf.note}
+                      </p>
+                    )}
+
+                    {/* Encrypted transfer booking codes */}
+                    {isUnlocked && secret ? (
+                      <div className="mt-3.5 space-y-2 rounded-2xl border border-[#DCEAE7] bg-[#F4FAF8] p-3 text-xs">
+                        {secret.platformBookingId && (
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[#566966]">
+                              通路單號：<strong className="font-display text-[#0F766E]">{secret.platformBookingId}</strong>
+                            </span>
+                            <CopyButton text={secret.platformBookingId} label="複製" compact />
+                          </div>
+                        )}
+                        {secret.providerBookingId && (
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[#566966]">
+                              供應商號：<strong className="font-display text-[#2C2A29]">{secret.providerBookingId}</strong>
+                            </span>
+                            <CopyButton text={secret.providerBookingId} label="複製" compact />
+                          </div>
+                        )}
+                        {secret.accountEmail && (
+                          <div className="text-[11px] text-[#566966]">預約信箱：{secret.accountEmail}</div>
+                        )}
+                        {secret.totalTwd && (
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-medium text-[#4A5E5B]">
+                            <span>總價：{formatTwd(secret.totalTwd)}</span>
+                            {secret.perPersonTwd && <span>每人約 {formatTwd(secret.perPersonTwd)}</span>}
+                            {secret.paidBy && <span>({secret.paidBy})</span>}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="mt-3.5 flex items-center justify-between rounded-2xl border border-dashed border-[#DFD5C7] bg-[#FCF9F4] px-3 py-2 text-xs text-[#7A7167]">
+                        <span>🔒 預訂編號與金額已加密保護</span>
+                        <button
+                          type="button"
+                          onClick={openUnlockModal}
+                          className="font-semibold text-[var(--theme-primary)] hover:underline cursor-pointer"
+                        >
+                          解鎖
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {tf.contact && (
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-[#F0E9DE] pt-3.5">
+                      {tf.contact.whatsappUrl && (
+                        <a
+                          href={tf.contact.whatsappUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                        </a>
+                      )}
+                      {tf.contact.phone && (
+                        <a
+                          href={`tel:${tf.contact.phone}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#575049]"
+                        >
+                          <Phone className="h-3.5 w-3.5" /> {tf.contact.phone}
+                        </a>
+                      )}
+                      {tf.contact.email && (
+                        <a
+                          href={`mailto:${tf.contact.email}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#575049] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)]"
+                        >
+                          <Mail className="h-3.5 w-3.5" /> {tf.contact.email}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Charter & Local Transport */}
       <section>

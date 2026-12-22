@@ -20,6 +20,13 @@ export interface SpotLink {
   customChangeId?: string;
 }
 
+export interface VendorContact {
+  name: string;
+  phone?: string;
+  whatsappUrl?: string;
+  email?: string;
+}
+
 export interface ItineraryItem {
   id: string;
   time: string;
@@ -32,6 +39,8 @@ export interface ItineraryItem {
   options?: { label: string; title: string; detail: string; spots?: SpotLink[] }[];
   links?: { label: string; url: string }[];
   bookingRefKey?: string;
+  transferRefKey?: string;
+  vendorContact?: VendorContact;
   tips?: string;
   customChangeId?: string;
   editedChangeId?: string;
@@ -87,6 +96,24 @@ export interface StayPublicInfo {
   externalLinks?: { label: string; url: string }[];
   note?: string;
   approxPriceNote?: string;
+}
+
+export interface TransferPublicInfo {
+  id: string;
+  date: string;
+  time: string;
+  label: string;
+  route: string;
+  platform: string;
+  provider: string;
+  duration?: string;
+  vehicleNote?: string;
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  waitingPolicy?: string;
+  cancelPolicy?: string;
+  contact?: VendorContact;
+  note?: string;
 }
 
 export interface TransportTip {
@@ -205,6 +232,7 @@ export interface TripPublicData {
   flights: FlightPublicInfo[];
   stays: StayPublicInfo[];
   alternativeStays: StayPublicInfo[];
+  transfers?: TransferPublicInfo[];
   transportTips: TransportTip[];
   entrySteps: EntryStep[];
   entryDocumentsChecklist: string[];
@@ -262,6 +290,19 @@ export interface TripSensitiveData {
       freeCancelBefore?: string;
       totalTwd?: number;
       perPersonTwd?: number;
+    }
+  >;
+  transfers?: Record<
+    string,
+    {
+      title: string;
+      date: string;
+      platformBookingId?: string;
+      providerBookingId?: string;
+      accountEmail?: string;
+      totalTwd?: number;
+      perPersonTwd?: number;
+      paidBy?: string;
     }
   >;
   expenses: ExpenseItem[];
