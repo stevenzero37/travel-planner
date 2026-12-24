@@ -60,7 +60,7 @@ describe('AppUpdateProvider & UpdateNotificationModal', () => {
       new Response(
         JSON.stringify([
           {
-            version: '1.4.0',
+            version: '1.5.0',
             date: '2026/12/25',
             title: '聖誕行程優化版',
             highlights: ['新增景點路線時間估算', '修正手機版底部間距'],
@@ -81,13 +81,13 @@ describe('AppUpdateProvider & UpdateNotificationModal', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(screen.getByText(/發現新版本 v1\.4\.0/)).toBeInTheDocument();
+      expect(screen.getByText(/發現新版本 v1\.5\.0/)).toBeInTheDocument();
       expect(screen.getByText('聖誕行程優化版')).toBeInTheDocument();
       expect(screen.getByText('新增景點路線時間估算')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: /立即更新/ }));
     expect(updateSw).toHaveBeenCalledWith(true);
-    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe('1.4.0');
+    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe('1.5.0');
   });
 });

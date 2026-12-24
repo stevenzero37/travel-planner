@@ -56,6 +56,13 @@ export interface ItineraryDay {
   items: ItineraryItem[];
 }
 
+export interface TravelerGroup {
+  id: string;
+  name: string;
+  shortName?: string;
+  emoji?: string;
+}
+
 export interface FlightPublicInfo {
   id: string;
   direction: 'outbound' | 'return';
@@ -75,6 +82,10 @@ export interface FlightPublicInfo {
   baggage: string;
   aircraft?: string;
   companionNote?: string;
+  groupId?: string;
+  groupLabel?: string;
+  customChangeId?: string;
+  editedChangeId?: string;
 }
 
 export interface StayPublicInfo {
@@ -114,6 +125,7 @@ export interface TransferPublicInfo {
   cancelPolicy?: string;
   contact?: VendorContact;
   note?: string;
+  groupId?: string;
 }
 
 export interface TransportTip {
@@ -194,7 +206,10 @@ export type TripChangeKind =
   | 'spot_update'
   | 'spot_delete'
   | 'explore_add'
-  | 'explore_delete';
+  | 'explore_delete'
+  | 'flight_add'
+  | 'flight_update'
+  | 'flight_delete';
 
 export interface TripChangeRecord {
   id: string;
@@ -227,6 +242,7 @@ export interface TripSummary {
 
 export interface TripPublicData {
   summary: TripSummary;
+  travelerGroups?: TravelerGroup[];
   days: ItineraryDay[];
   wishlist: { title: string; note?: string; url: string; tag?: string }[];
   flights: FlightPublicInfo[];
@@ -255,6 +271,7 @@ export interface ExpenseItem {
   settledNote?: string;
   cardUsed?: string;
   remark?: string;
+  groupId?: string;
 }
 
 export interface TripSensitiveData {

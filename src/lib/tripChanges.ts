@@ -1,5 +1,6 @@
 import type {
   ExploreSpot,
+  FlightPublicInfo,
   ItineraryCategory,
   ItineraryDay,
   ItineraryItem,
@@ -26,7 +27,7 @@ export function applyTripChanges(
 ): TripPublicData {
   if (changes.length === 0) return baseTrip;
 
-  // Deep-clone only the mutable slices (days & exploreSpots)
+  // Deep-clone only the mutable slices (days, exploreSpots & flights)
   const days: ItineraryDay[] = baseTrip.days.map((day) => ({
     ...day,
     items: day.items.map((item) => ({
@@ -36,6 +37,13 @@ export function applyTripChanges(
   }));
 
   let exploreSpots: ExploreSpot[] = baseTrip.exploreSpots.map((s) => ({ ...s }));
+  let flights: FlightPublicInfo[] = baseTrip.flights.map((f) => ({ ...f }));
+
+  const sortFlights = (list: FlightPublicInfo[]) =>
+    list.sort((a, b) => {
+      if (a.direction !== b.direction) return a.direction === 'outbound' ? -1 : 1;
+      return parseMinutes(a.fromTime) - parseMinutes(b.fromTime);
+    });
 
   const ordered = [...changes].sort((a, b) => a.created_at.localeCompare(b.created_at));
 
@@ -242,6 +250,87 @@ export function applyTripChanges(
         );
         break;
       }
+
+      case 'flight_add': {
+        const p = chg.payload as unknown as Partial<FlightPublicInfo>;
+        if (!p.airline || !p.flightNo || !p.fromTime || !p.toTime) break;
+        const direction = p.direction === 'return' ? 'return' : 'outbound';
+        flights.push({
+          id: p.id || chg.target_key || `fl-${chg.id}`,
+          direction,
+          label: cleanOptionalString(p.label) ?? (direction === 'outbound' ? '去程航班' : '回程航班'),
+          date: cleanOptionalString(p.date) ?? '',
+          airline: p.airline.trim(),
+          flightNo: p.flightNo.trim().toUpperCase(),
+          fromCode: cleanOptionalString(p.fromCode)?.toUpperCase() ?? 'TPE',
+          fromCity: cleanOptionalString(p.fromCity) ?? '',
+          fromTime: p.fromTime.trim(),
+          fromTerminal: cleanOptionalString(p.fromTerminal),
+          toCode: cleanOptionalString(p.toCode)?.toUpperCase() ?? 'DPS',
+          toCity: cleanOptionalString(p.toCity) ?? '',
+          toTime: p.toTime.trim(),
+          toTerminal: cleanOptionalString(p.toTerminal),
+          cabin: cleanOptionalString(p.cabin) ?? '經濟艙',
+          baggage: cleanOptionalString(p.baggage) ?? '依航空公司規定',
+          aircraft: cleanOptionalString(p.aircraft),
+          companionNote: cleanOptionalString(p.companionNote),
+          groupId: cleanOptionalString(p.groupId),
+          groupLabel: cleanOptionalString(p.groupLabel),
+          customChangeId: chg.id,
+        });
+        sortFlights(flights);
+        break;
+      }
+
+      case 'flight_update': {
+        const p = chg.payload as Record<string, unknown>;
+        const target = flights.find(
+          (f) => f.id === chg.target_key || f.customChangeId === chg.target_key,
+        );
+        if (!target) break;
+
+        if (p.direction === 'outbound' || p.direction === 'return') {
+          target.direction = p.direction;
+          if (!('label' in p)) {
+            target.label = p.direction === 'outbound' ? '去程航班' : '回程航班';
+          }
+        }
+        if (typeof p.label === 'string' && p.label.trim()) target.label = p.label.trim();
+        if (typeof p.date === 'string' && p.date.trim()) target.date = p.date.trim();
+        if (typeof p.airline === 'string' && p.airline.trim()) target.airline = p.airline.trim();
+        if (typeof p.flightNo === 'string' && p.flightNo.trim()) {
+          target.flightNo = p.flightNo.trim().toUpperCase();
+        }
+        if (typeof p.fromCode === 'string' && p.fromCode.trim()) {
+          target.fromCode = p.fromCode.trim().toUpperCase();
+        }
+        if (typeof p.fromCity === 'string') target.fromCity = p.fromCity.trim();
+        if (typeof p.fromTime === 'string' && p.fromTime.trim()) target.fromTime = p.fromTime.trim();
+        if ('fromTerminal' in p) target.fromTerminal = cleanOptionalString(p.fromTerminal);
+        if (typeof p.toCode === 'string' && p.toCode.trim()) {
+          target.toCode = p.toCode.trim().toUpperCase();
+        }
+        if (typeof p.toCity === 'string') target.toCity = p.toCity.trim();
+        if (typeof p.toTime === 'string' && p.toTime.trim()) target.toTime = p.toTime.trim();
+        if ('toTerminal' in p) target.toTerminal = cleanOptionalString(p.toTerminal);
+        if (typeof p.cabin === 'string' && p.cabin.trim()) target.cabin = p.cabin.trim();
+        if (typeof p.baggage === 'string' && p.baggage.trim()) target.baggage = p.baggage.trim();
+        if ('aircraft' in p) target.aircraft = cleanOptionalString(p.aircraft);
+        if ('companionNote' in p) target.companionNote = cleanOptionalString(p.companionNote);
+        if ('groupId' in p) target.groupId = cleanOptionalString(p.groupId);
+        if ('groupLabel' in p) target.groupLabel = cleanOptionalString(p.groupLabel);
+        target.editedChangeId = chg.id;
+
+        sortFlights(flights);
+        break;
+      }
+
+      case 'flight_delete': {
+        flights = flights.filter(
+          (f) => f.id !== chg.target_key && f.customChangeId !== chg.target_key,
+        );
+        break;
+      }
     }
   }
 
@@ -249,5 +338,6 @@ export function applyTripChanges(
     ...baseTrip,
     days,
     exploreSpots,
+    flights,
   };
 }

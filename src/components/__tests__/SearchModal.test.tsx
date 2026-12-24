@@ -35,6 +35,11 @@ describe('SearchModal', () => {
     await user.type(input, 'Tukad Cepung');
     expect(screen.getAllByRole('button', { name: /Tukad Cepung/ }).length).toBeGreaterThan(0);
 
+    // Search companion flight
+    await user.clear(input);
+    await user.type(input, 'BR255');
+    expect(screen.getAllByRole('button', { name: /BR255/ }).length).toBeGreaterThan(0);
+
     // Search Penny Lane and click result closes modal
     await user.clear(input);
     await user.type(input, 'Penny Lane');

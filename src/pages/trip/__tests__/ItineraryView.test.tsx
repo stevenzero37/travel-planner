@@ -241,6 +241,8 @@ describe('ItineraryView', () => {
     expect(screen.getByText('11:30')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Batik Car/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /TMGO/ })).toBeInTheDocument();
+    expect(screen.getByText(/同日全團班機/)).toBeInTheDocument();
+    expect(screen.getByText('JX766')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText(/訂單號 KLK-DEMO-333/)).toBeInTheDocument();

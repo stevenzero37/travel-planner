@@ -280,4 +280,73 @@ describe('applyTripChanges', () => {
     expect(dinner.recommendations?.[1].mapUrl).toBeUndefined();
     expect(dinner.recommendations?.[1].mapQuery).toBe('Penny Lane, Jl. Munduk Catu No.9, Canggu, Bali');
   });
+
+  it('adds, updates, and deletes companion flights via flight_add, flight_update, and flight_delete', () => {
+    const addChg: TripChangeRecord = {
+      id: 'chg-fl-add',
+      trip_id: 'bali-2026',
+      kind: 'flight_add',
+      target_key: 'custom-fl-1',
+      payload: {
+        id: 'custom-fl-1',
+        direction: 'outbound',
+        label: '去程航班',
+        date: '2026/12/30 (三)',
+        airline: '星宇航空 STARLUX',
+        flightNo: 'JX765',
+        fromCode: 'TPE',
+        fromCity: '桃園',
+        fromTime: '08:30',
+        fromTerminal: 'T2 第二航廈',
+        toCode: 'DPS',
+        toCity: '峇里島',
+        toTime: '14:00',
+        toTerminal: '國際航廈',
+        cabin: '經濟艙',
+        baggage: '託運 1 件 23kg',
+        groupLabel: 'Ken & Mia',
+      },
+      created_at: '2026-12-24T10:00:00Z',
+    };
+
+    const added = applyTripChanges(BALI_2026_PUBLIC, [addChg]);
+    const customFlight = added.flights.find((f) => f.id === 'custom-fl-1')!;
+    expect(customFlight).toBeDefined();
+    expect(customFlight.flightNo).toBe('JX765');
+    expect(customFlight.customChangeId).toBe('chg-fl-add');
+    expect(added.flights[0].id).toBe('custom-fl-1'); // 08:30 sorts before 09:05
+
+    const updChg: TripChangeRecord = {
+      id: 'chg-fl-upd',
+      trip_id: 'bali-2026',
+      kind: 'flight_update',
+      target_key: 'custom-fl-1',
+      payload: {
+        fromTime: '11:00',
+        toTime: '16:30',
+        fromTerminal: null,
+        cabin: '豪華經濟艙',
+      },
+      created_at: '2026-12-24T10:05:00Z',
+    };
+
+    const updated = applyTripChanges(BALI_2026_PUBLIC, [addChg, updChg]);
+    const updatedFlight = updated.flights.find((f) => f.id === 'custom-fl-1')!;
+    expect(updatedFlight.fromTime).toBe('11:00');
+    expect(updatedFlight.fromTerminal).toBeUndefined();
+    expect(updatedFlight.cabin).toBe('豪華經濟艙');
+    expect(updatedFlight.editedChangeId).toBe('chg-fl-upd');
+
+    const delChg: TripChangeRecord = {
+      id: 'chg-fl-del',
+      trip_id: 'bali-2026',
+      kind: 'flight_delete',
+      target_key: 'custom-fl-1',
+      payload: {},
+      created_at: '2026-12-24T10:10:00Z',
+    };
+
+    const deleted = applyTripChanges(BALI_2026_PUBLIC, [addChg, updChg, delChg]);
+    expect(deleted.flights.some((f) => f.id === 'custom-fl-1')).toBe(false);
+  });
 });

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useOutletContext, useSearchParams } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
   BedDouble,
   Car,
@@ -26,6 +26,7 @@ import type { ItineraryCategory, ItineraryItem, SpotLink, TripPublicData } from 
 import { useTripSecurity } from '../../context/TripSecurityContext';
 import { useTripEdits } from '../../context/TripEditsContext';
 import { buildGoogleMapsUrl, formatTwd } from '../../lib/utils';
+import { getGroupDisplayLabel } from '../../lib/travelerGroups';
 import { CopyButton } from '../../components/CopyButton';
 import { ItineraryItemForm, type ItineraryFormValues } from '../../components/ItineraryItemForm';
 
@@ -407,6 +408,49 @@ export function ItineraryView() {
             {item.description && (
               <p className="mt-1.5 text-sm leading-relaxed text-[#5F5850]">{item.description}</p>
             )}
+
+            {/* Multi-group flight overview strip on Day 1 / Day 7 flight cards */}
+            {item.category === 'flight' && (() => {
+              const dir =
+                dayNum === 1 ? 'outbound' : dayNum === trip.days.length ? 'return' : undefined;
+              const sameDirFlights = dir ? trip.flights.filter((f) => f.direction === dir) : [];
+              if (sameDirFlights.length < 2) return null;
+              return (
+                <div className="mt-3.5 rounded-2xl border border-[#DCEAE7] bg-[#F4FAF8] p-3 text-xs">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#0F766E]">
+                      ✈️ 同日全團班機（{sameDirFlights.length} 組）
+                    </span>
+                    <Link
+                      to={`/trip/${trip.summary.id}/stay`}
+                      className="font-semibold text-[var(--theme-primary)] hover:underline"
+                    >
+                      查看全部登機證 →
+                    </Link>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {sameDirFlights.map((fl) => (
+                      <div
+                        key={fl.id}
+                        className="rounded-xl border border-[#DCEAE7] bg-white px-3 py-2 text-[#3F3A35]"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-semibold">
+                            {getGroupDisplayLabel(trip.travelerGroups, fl.groupId, fl.groupLabel)}
+                          </span>
+                          <span className="font-display font-extrabold text-[var(--theme-primary)]">
+                            {fl.flightNo}
+                          </span>
+                        </div>
+                        <div className="font-display mt-0.5 text-[11px] text-[#6E675F]">
+                          {fl.fromCode} {fl.fromTime} ➔ {fl.toCode} {fl.toTime} · {fl.cabin}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Options (e.g., Day 3 Plan A / Plan B) */}
             {item.options && item.options.length > 0 && (

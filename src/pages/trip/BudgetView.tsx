@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import {
   CheckCircle2,
   CreditCard,
@@ -9,11 +10,14 @@ import {
   Ticket,
   Wallet,
 } from 'lucide-react';
+import type { TripPublicData } from '../../types/trip';
 import { useTripSecurity } from '../../context/TripSecurityContext';
 import { formatTwd } from '../../lib/utils';
+import { getGroupDisplayLabel } from '../../lib/travelerGroups';
 import { CopyButton } from '../../components/CopyButton';
 
 export function BudgetView() {
+  const { trip } = useOutletContext<{ trip: TripPublicData }>();
   const { sensitiveData, isUnlocked, openUnlockModal, lock } = useTripSecurity();
   const [catFilter, setCatFilter] = useState<string>('全部');
 
@@ -181,6 +185,13 @@ export function BudgetView() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-[var(--theme-primary-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--theme-primary)]">
                       {e.category}
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5E564E] ring-1 ring-[#E6DDD0]">
+                      {e.groupId
+                        ? getGroupDisplayLabel(trip.travelerGroups, e.groupId)
+                        : e.title.includes('機票')
+                          ? '個別組別'
+                          : '全團均攤'}
                     </span>
                     {e.date && <span className="font-display text-xs text-[#7A7167]">{e.date}</span>}
                     <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">

@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   ExploreSpot,
+  FlightPublicInfo,
   ItineraryCategory,
   ItineraryItem,
   SpotLink,
@@ -62,6 +63,30 @@ export interface NewExploreInput {
   dayRef?: number;
 }
 
+export interface FlightMutationInput {
+  direction: 'outbound' | 'return';
+  date: string;
+  airline: string;
+  flightNo: string;
+  fromCode: string;
+  fromCity: string;
+  fromTime: string;
+  fromTerminal?: string;
+  toCode: string;
+  toCity: string;
+  toTime: string;
+  toTerminal?: string;
+  cabin: string;
+  baggage: string;
+  aircraft?: string;
+  groupId?: string;
+  groupLabel?: string;
+}
+
+export interface UpdateFlightInput extends FlightMutationInput {
+  flightId: string;
+}
+
 interface TripEditsContextValue {
   effectiveTrip: TripPublicData;
   syncMode: 'supabase' | 'local';
@@ -76,6 +101,9 @@ interface TripEditsContextValue {
   deleteSpotFromItem: (itemId: string, spot: SpotLink) => Promise<void>;
   addExploreSpot: (input: NewExploreInput) => Promise<void>;
   deleteExploreSpot: (spot: ExploreSpot) => Promise<void>;
+  addFlight: (input: FlightMutationInput) => Promise<void>;
+  updateFlight: (input: UpdateFlightInput) => Promise<void>;
+  deleteFlight: (flight: FlightPublicInfo) => Promise<void>;
 }
 
 const TripEditsContext = createContext<TripEditsContextValue | null>(null);
@@ -150,7 +178,7 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
           msg.includes('INVALID_PASSCODE')
             ? '雲端驗證通行碼失敗，請確認 Supabase 已設定相同的夥伴通行碼'
             : msg.includes('trip_custom_changes_kind_check')
-              ? 'Supabase 資料表尚未升級支援「修改行程／地點」，請至 Supabase SQL Editor 執行最新的 supabase/schema.sql 升級指令'
+              ? 'Supabase 資料表尚未升級支援「修改行程／地點／旅伴航班」，請至 Supabase SQL Editor 執行最新的 supabase/schema.sql 升級指令'
               : msg,
         );
       }
@@ -369,6 +397,102 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
     [activeRepo, requirePasscode, runMutation, tripId],
   );
 
+  const addFlight = useCallback(
+    async (input: FlightMutationInput) => {
+      const code = requirePasscode();
+      await runMutation(async () => {
+        const flightId = `custom-fl-${Date.now()}`;
+        const record = await activeRepo.addChange({
+          tripId,
+          passcode: code,
+          kind: 'flight_add',
+          targetKey: flightId,
+          payload: {
+            id: flightId,
+            direction: input.direction,
+            label: input.direction === 'outbound' ? '去程航班' : '回程航班',
+            date: input.date.trim(),
+            airline: input.airline.trim(),
+            flightNo: input.flightNo.trim().toUpperCase(),
+            fromCode: input.fromCode.trim().toUpperCase(),
+            fromCity: input.fromCity.trim(),
+            fromTime: input.fromTime.trim(),
+            fromTerminal: input.fromTerminal?.trim() || undefined,
+            toCode: input.toCode.trim().toUpperCase(),
+            toCity: input.toCity.trim(),
+            toTime: input.toTime.trim(),
+            toTerminal: input.toTerminal?.trim() || undefined,
+            cabin: input.cabin.trim() || '經濟艙',
+            baggage: input.baggage.trim() || '託運 1 件 23kg',
+            aircraft: input.aircraft?.trim() || undefined,
+            groupId: input.groupId?.trim() || undefined,
+            groupLabel: input.groupLabel?.trim() || undefined,
+          },
+        });
+        setChanges((prev) => [...prev.filter((c) => c.id !== record.id), record]);
+      });
+    },
+    [activeRepo, requirePasscode, runMutation, tripId],
+  );
+
+  const updateFlight = useCallback(
+    async (input: UpdateFlightInput) => {
+      const code = requirePasscode();
+      await runMutation(async () => {
+        const record = await activeRepo.addChange({
+          tripId,
+          passcode: code,
+          kind: 'flight_update',
+          targetKey: input.flightId,
+          payload: {
+            direction: input.direction,
+            label: input.direction === 'outbound' ? '去程航班' : '回程航班',
+            date: input.date.trim(),
+            airline: input.airline.trim(),
+            flightNo: input.flightNo.trim().toUpperCase(),
+            fromCode: input.fromCode.trim().toUpperCase(),
+            fromCity: input.fromCity.trim(),
+            fromTime: input.fromTime.trim(),
+            fromTerminal: input.fromTerminal?.trim() || null,
+            toCode: input.toCode.trim().toUpperCase(),
+            toCity: input.toCity.trim(),
+            toTime: input.toTime.trim(),
+            toTerminal: input.toTerminal?.trim() || null,
+            cabin: input.cabin.trim() || '經濟艙',
+            baggage: input.baggage.trim() || '託運 1 件 23kg',
+            aircraft: input.aircraft?.trim() || null,
+            groupId: input.groupId?.trim() || null,
+            groupLabel: input.groupLabel?.trim() || null,
+          },
+        });
+        setChanges((prev) => [...prev.filter((c) => c.id !== record.id), record]);
+      });
+    },
+    [activeRepo, requirePasscode, runMutation, tripId],
+  );
+
+  const deleteFlight = useCallback(
+    async (flight: FlightPublicInfo) => {
+      const code = requirePasscode();
+      await runMutation(async () => {
+        if (flight.customChangeId) {
+          await activeRepo.deleteChange({ tripId, passcode: code, changeId: flight.customChangeId });
+          setChanges((prev) => prev.filter((c) => c.id !== flight.customChangeId));
+        } else {
+          const record = await activeRepo.addChange({
+            tripId,
+            passcode: code,
+            kind: 'flight_delete',
+            targetKey: flight.id,
+            payload: {},
+          });
+          setChanges((prev) => [...prev.filter((c) => c.id !== record.id), record]);
+        }
+      });
+    },
+    [activeRepo, requirePasscode, runMutation, tripId],
+  );
+
   return (
     <TripEditsContext.Provider
       value={{
@@ -385,6 +509,9 @@ export function TripEditsProvider({ baseTrip, repo, children }: ProviderProps) {
         deleteSpotFromItem,
         addExploreSpot,
         deleteExploreSpot,
+        addFlight,
+        updateFlight,
+        deleteFlight,
       }}
     >
       {children}

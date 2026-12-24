@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, Compass, Hotel, Luggage, Search, ShieldAlert, X } from 'lucide-react';
+import { CalendarDays, Compass, Hotel, Luggage, Plane, Search, ShieldAlert, X } from 'lucide-react';
 import type { TripPublicData } from '../types/trip';
+import { getGroupDisplayLabel } from '../lib/travelerGroups';
 
 interface SearchModalProps {
   trip: TripPublicData;
@@ -15,7 +16,7 @@ interface SearchResult {
   title: string;
   subtitle: string;
   to: string;
-  kind: 'itinerary' | 'stay' | 'notice' | 'explore' | 'packing';
+  kind: 'itinerary' | 'flight' | 'stay' | 'notice' | 'explore' | 'packing';
 }
 
 export function SearchModal({ trip, isOpen, onClose }: SearchModalProps) {
@@ -46,6 +47,21 @@ export function SearchModal({ trip, isOpen, onClose }: SearchModalProps) {
             kind: 'itinerary',
           });
         }
+      }
+    }
+
+    for (const fl of trip.flights) {
+      const groupName = getGroupDisplayLabel(trip.travelerGroups, fl.groupId, fl.groupLabel);
+      const hay = `${fl.flightNo} ${fl.airline} ${fl.date} ${fl.label} ${fl.fromCode} ${fl.fromCity} ${fl.fromTerminal ?? ''} ${fl.toCode} ${fl.toCity} ${fl.toTerminal ?? ''} ${fl.cabin} ${fl.aircraft ?? ''} ${groupName}`.toLowerCase();
+      if (hay.includes(q)) {
+        found.push({
+          id: `fl-${fl.id}`,
+          section: `${fl.label} · ${groupName}`,
+          title: `${fl.flightNo} ${fl.airline}（${fl.fromCode} ${fl.fromTime} ➔ ${fl.toCode} ${fl.toTime}）`,
+          subtitle: `${fl.date} · ${fl.cabin} · ${fl.baggage}`,
+          to: `${base}/stay`,
+          kind: 'flight',
+        });
       }
     }
 
@@ -128,6 +144,8 @@ export function SearchModal({ trip, isOpen, onClose }: SearchModalProps) {
     switch (kind) {
       case 'itinerary':
         return <CalendarDays className="h-4 w-4" />;
+      case 'flight':
+        return <Plane className="h-4 w-4" />;
       case 'stay':
         return <Hotel className="h-4 w-4" />;
       case 'notice':

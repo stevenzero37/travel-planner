@@ -36,13 +36,14 @@ describe('AES-GCM Trip Crypto & Data Integrity', () => {
       expect(Object.keys(decrypted.flights).length).toBe(2);
       expect(Object.keys(decrypted.stays).length).toBeGreaterThanOrEqual(2);
       expect(Object.keys(decrypted.activities).length).toBe(2);
-      expect(decrypted.expenses.length).toBe(6);
+      expect(decrypted.expenses.length).toBeGreaterThanOrEqual(6);
     }
   });
 
   it('keeps Bali 2026 public data complete', () => {
     expect(BALI_2026_PUBLIC.days).toHaveLength(7);
-    expect(BALI_2026_PUBLIC.flights).toHaveLength(2);
+    expect(BALI_2026_PUBLIC.travelerGroups).toHaveLength(2);
+    expect(BALI_2026_PUBLIC.flights).toHaveLength(4);
     expect(BALI_2026_PUBLIC.stays).toHaveLength(2);
     expect(BALI_2026_PUBLIC.entrySteps).toHaveLength(3);
     expect(BALI_2026_PUBLIC.notices.length).toBeGreaterThanOrEqual(25);

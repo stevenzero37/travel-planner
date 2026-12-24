@@ -57,4 +57,73 @@ describe('StayTransportView', () => {
       'https://wa.me/6281139601533',
     );
   });
+
+  it('displays Alex & Yoyo flights, rendezvous gap summary, filters by traveler group, and persists group choice', async () => {
+    const user = userEvent.setup();
+    renderTripView({ element: <StayTransportView />, initialEntry: '/trip/bali-2026/stay' });
+
+    expect(screen.getByText('BR255')).toBeInTheDocument();
+    expect(screen.getByText('JX766')).toBeInTheDocument();
+    expect(screen.getByText(/相差 55 分鐘/)).toBeInTheDocument();
+
+    // Filter to Alex & Yoyo -> hides CI771, BR256, and group-an-chi exclusive TMGO transfer, keeps shared BaliCab/Batik Car
+    await user.click(screen.getByRole('button', { name: /Alex & Yoyo/ }));
+    expect(screen.getByText('BR255')).toBeInTheDocument();
+    expect(screen.getByText('JX766')).toBeInTheDocument();
+    expect(screen.queryByText('CI771')).not.toBeInTheDocument();
+    expect(screen.queryByText('BR256')).not.toBeInTheDocument();
+    expect(screen.getByText(/BaliCab/)).toBeInTheDocument();
+    expect(screen.queryByText(/TMGO/)).not.toBeInTheDocument();
+    expect(localStorage.getItem('wandernote:group:bali-2026')).toBe('group-alex-yoyo');
+  });
+
+  it('allows adding, editing, and deleting companion flights when unlocked and handles flights without encrypted voucher cleanly', async () => {
+    const user = userEvent.setup();
+    const encrypted = await createTestEncryptedPayload();
+    const confirmSpy = globalThis.confirm;
+    globalThis.confirm = () => true;
+
+    try {
+      renderTripView({
+        element: <StayTransportView />,
+        initialEntry: '/trip/bali-2026/stay',
+        encrypted,
+        preUnlock: true,
+      });
+
+      // Unlocked flight without encrypted voucher (BR255) should show neutral info instead of lock prompt
+      await waitFor(() => {
+        expect(screen.getAllByText(/尚無加密訂位代碼紀錄/).length).toBeGreaterThanOrEqual(2);
+      });
+
+      // Add a new companion flight
+      await user.click(screen.getByRole('button', { name: /新增旅伴航班/ }));
+      await user.type(screen.getByLabelText('航空公司'), '國泰航空');
+      await user.type(screen.getByLabelText('班機編號'), 'CX785');
+      await user.click(screen.getByRole('button', { name: '加入航班' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('CX785')).toBeInTheDocument();
+      });
+
+      // Edit the newly added flight
+      await user.click(screen.getByRole('button', { name: '編輯航班 CX785' }));
+      const flightNoInput = screen.getByLabelText('班機編號');
+      await user.clear(flightNoInput);
+      await user.type(flightNoInput, 'CX789');
+      await user.click(screen.getByRole('button', { name: '儲存變更' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('CX789')).toBeInTheDocument();
+      });
+
+      // Delete the custom flight
+      await user.click(screen.getByRole('button', { name: '刪除航班 CX789' }));
+      await waitFor(() => {
+        expect(screen.queryByText('CX789')).not.toBeInTheDocument();
+      });
+    } finally {
+      globalThis.confirm = confirmSpy;
+    }
+  });
 });

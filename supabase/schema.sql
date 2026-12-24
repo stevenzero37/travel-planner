@@ -27,7 +27,10 @@ create table if not exists public.trip_custom_changes (
       'spot_update',
       'spot_delete',
       'explore_add',
-      'explore_delete'
+      'explore_delete',
+      'flight_add',
+      'flight_update',
+      'flight_delete'
     )
   ),
   target_key text not null,
@@ -35,7 +38,7 @@ create table if not exists public.trip_custom_changes (
   created_at timestamptz not null default now()
 );
 
--- Idempotent migration for existing deployments upgrading to support itinerary_update & spot_update
+-- Idempotent migration for existing deployments upgrading to support itinerary/spot/flight updates
 alter table public.trip_custom_changes
   drop constraint if exists trip_custom_changes_kind_check;
 
@@ -49,7 +52,10 @@ alter table public.trip_custom_changes
       'spot_update',
       'spot_delete',
       'explore_add',
-      'explore_delete'
+      'explore_delete',
+      'flight_add',
+      'flight_update',
+      'flight_delete'
     )
   );
 
